@@ -1,9 +1,11 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AuthCard } from './components/AuthCard'
 import { Logo } from './components/Logo'
 import { forgetConversation } from './hooks/useGenie'
 import { loadConfig, type AppConfig } from './lib/config'
+import { groupInHash } from './lib/group'
 import { readStored, store } from './lib/storage'
+import { GroupPage } from './pages/GroupPage'
 import { LandingPage } from './pages/LandingPage'
 import { OrderingPage } from './pages/OrderingPage'
 import { createApiClient } from './services/api'
@@ -33,6 +35,16 @@ function SignedIn({ baseUrl, token, onLogOut }: { baseUrl: string; token: string
 
 export default function App() {
   const [token, setToken] = useState(() => readStored(TOKEN_KEY))
+  const [groupId, setGroupId] = useState(() => groupInHash(location.hash))
+  useEffect(() => {
+    const follow = () => {
+      setGroupId(groupInHash(location.hash))
+    }
+    window.addEventListener('hashchange', follow)
+    return () => {
+      window.removeEventListener('hashchange', follow)
+    }
+  }, [])
   const logOut = useCallback(() => {
     store(TOKEN_KEY, null)
     forgetConversation()
@@ -51,6 +63,7 @@ export default function App() {
     )
   }
   const { apiBaseUrl } = loaded.config
+  if (groupId) return <GroupPage key={groupId} baseUrl={apiBaseUrl} groupId={groupId} />
   if (token) return <SignedIn baseUrl={apiBaseUrl} token={token} onLogOut={logOut} />
   return (
     <LandingPage client={client} config={loaded.config}>

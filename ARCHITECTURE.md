@@ -120,6 +120,10 @@ erDiagram
   users ||--o{ carts : owns
   carts ||--o{ cart_items : contains
   dishes ||--o{ cart_items : "added as"
+  carts ||--o| group_orders : "shared as"
+  group_orders ||--o{ group_guests : "joined by"
+  group_guests ||--o{ group_items : picks
+  dishes ||--o{ group_items : "picked as"
   carts ||--o{ order_previews : "shown as"
   order_previews ||--o{ approvals : "approved by"
   order_previews ||--o| orders : becomes
@@ -143,6 +147,12 @@ snapshot. Only the SHA-256 of a confirmation id is stored. `carts.order_budget` 
 separate from `profiles.default_budget`. Money is whole rupees, as in the dataset. `dataset_imports`
 records the file checksums of every load. `order_previews` also stores the hash of the second,
 high-value confirmation id (migration 0002).
+
+Group orders (migration 0003) keep friends' dishes in their own table, so a friend can never touch the
+host's lines and the database still rejects a dish from another restaurant. `quote_cart` adds them to the
+host's lines and checks each against its own eater, so search, preview, budget and placement need no
+second code path. Every change by a friend takes the cart's lock and raises the cart version, which ends
+any open preview.
 
 ## 6. Authentication and trust boundaries [built]
 
@@ -323,6 +333,11 @@ flowchart LR
 10. Anyone can register an assistant under any name, as OAuth registration allows. The sign-in page
     therefore shows the host that the user returns to, has no scripts, cannot be framed, and never sends
     the password to the assistant.
+
+11. A group order's link is a random 122-bit id, placed after the `#` so that it never reaches the web
+    server's log. It opens only the menu and joining. Each friend gets a random token, stored as a hash, that
+    changes only their own dishes. Agents cannot create a group: the REST API refuses their tokens. Friends'
+    names are never sent to a language model, which sees only "guest 1".
 
 Checked on 2026-12-23: unsigned and altered tokens, missing tokens over REST and MCP, other users' carts,
 orders, previews and chats, oversized bodies, unlisted browser origins, secrets in the git history, and

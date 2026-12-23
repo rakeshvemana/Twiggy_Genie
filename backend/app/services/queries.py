@@ -32,6 +32,13 @@ async def lock_active_cart(session: AsyncSession, user_id: uuid.UUID) -> Cart | 
     )
 
 
+async def cart_changed(session: AsyncSession, cart: Cart, now: datetime) -> None:
+    """Every change ends open previews: they no longer show what would be ordered."""
+    cart.version += 1
+    await session.flush()
+    await invalidate_previews(session, cart.id, now)
+
+
 async def invalidate_previews(session: AsyncSession, cart_id: uuid.UUID, now: datetime) -> None:
     """The caller holds the cart lock."""
     await session.execute(

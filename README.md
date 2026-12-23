@@ -43,7 +43,7 @@ minute. To use the MCP server, see [Connect an AI assistant](#connect-an-ai-assi
 | 14 | Multi-turn chat and approvals | Done, checked with real Gemini |
 | 15 | Web app: signup, profile, chat, cart, live orders | Done |
 | 16 | Evaluation on the 40 official requests and 15 attacks | Done: [Evaluation results](#evaluation-results) |
-| 17 | Bonus: voice ordering, suggestions by time of day | Done: see [Chat with Genie](#chat-with-genie) |
+| 17 | Bonus: group orders by link, voice ordering, Hinglish, suggestions by time of day and weather | Done: see [Order with friends](#order-with-friends) and [Chat with Genie](#chat-with-genie) |
 | 18 | Deployment | Live: see [Live demo](#live-demo) and [Deployment](#deployment) |
 | 19 | Security review | Done: [ARCHITECTURE.md, section 11](ARCHITECTURE.md#11-security-review) |
 
@@ -230,6 +230,7 @@ files (project root, then `backend/`). Template: [.env.example](.env.example).
 | `JWT_SECRET`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES` | unset / HS256 / 60 | used | secret **required in production**, at least 32 characters; if unset in development, a random one is used and tokens end on restart |
 | `PUBLIC_URL` | http://localhost:8000 | used | this server's own address, which the assistants' sign-in page sends them to. Render provides it as `RENDER_EXTERNAL_URL` |
 | `ASSISTANT_TOKEN_EXPIRE_MINUTES` | 10080 | used | how long an assistant stays connected after the sign-in page: 7 days |
+| `WEATHER_ENABLED` | true | used | asks Open-Meteo for the weather in the user's city, for the chat's suggestions. Sends only the city centre |
 | `EVAL_TOKEN_ENABLED` | false (Compose: true) | used | must be true while the organisers test |
 | `EVAL_TOKEN_EXPIRE_MINUTES`, `EVAL_TOKENS_PER_HOUR` | 1440 / 1000 | used | the hourly limit covers all callers together |
 | `GEMINI_API_KEY` | unset | used | only the chat needs it; everything else runs without it |
@@ -260,6 +261,8 @@ secret values and shapes (`Bearer …`, `scheme://user:password@`, `*_KEY=…`).
 | POST | `/api/eval/token` | The organisers' contract: creates a new isolated user and returns `{"token"}` |
 | POST | `/api/v1/auth/signup`, `/api/v1/auth/login` | Returns a bearer token |
 | GET, PUT | `/api/v1/me`, `/api/v1/me/profile` | Diet, allergens, city, address, default budget |
+| POST, GET, DELETE | `/api/v1/cart/group`, `/api/v1/cart/group/lock` (PUT), `/api/v1/cart/group/guests/{id}` | Start, view, lock or end a group order, and remove a friend. The host only |
+| GET, POST, PUT | `/api/v1/groups/{id}`, `.../guests`, `.../menu`, `.../me`, `.../items/{dish_id}` | A friend's side of a group order, with the token from joining |
 | GET | `/api/v1/restaurants` | Search by text, cuisine, price, spice, rating and arrival time. Only open restaurants in the user's city and only dishes that are safe for them |
 | GET | `/api/v1/restaurants/{id}/menu` | The whole menu; dishes the user cannot order are marked with the reason |
 | GET, DELETE | `/api/v1/cart` | View or empty |
@@ -303,6 +306,23 @@ Genie shows each tool call as it works. It asks one question when a request is t
 shows the exact order first. An order is placed only when you press the button or reply with a plain
 "yes" ("haan" works too). Going over your usual budget, and any order above ₹2,000, needs its own
 confirmation. How this is enforced: [ARCHITECTURE.md, sections 8 and 9](ARCHITECTURE.md#8-confirmation-and-approval-built).
+
+## Order with friends
+
+In the cart, press *Order with friends* and share the link. Friends need no account: they give a name,
+their diet and their allergies, and add dishes from the same restaurant.
+
+- Every dish is checked against **the friend who will eat it**, when it is added, at the preview and
+  again when the order is placed. Dishes that do not fit are shown with the reason and cannot be added.
+- Only the host can order, and the host's budget and the ₹2,000 rule cover the whole group. Any change by
+  a friend ends an open confirmation, so nobody can slip a dish into an order that was already reviewed.
+- The host sees what each friend owes, can stop changes, or remove a friend. A friend's dish that contains
+  something the host is allergic to is flagged, because it travels in the same bag.
+- Friends see their own dishes and the delivery status, and nothing about the host. The host does not see
+  a friend's allergies. A link works for 3 hours and 10 friends.
+
+The cart also has a menu and an order button, so everything except the chat works without a language
+model. *Try it without an account* on the first page opens a ready-made demo user.
 
 ## Connect an AI assistant (MCP)
 

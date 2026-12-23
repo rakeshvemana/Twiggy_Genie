@@ -11,6 +11,7 @@ from app.models.commerce import (
     OrderItem,
     OrderPreview,
 )
+from app.models.group import GroupGuest, GroupItem, GroupOrder
 
 __all__ = [
     "Approval",
@@ -18,6 +19,9 @@ __all__ = [
     "CartItem",
     "DatasetImport",
     "Dish",
+    "GroupGuest",
+    "GroupItem",
+    "GroupOrder",
     "Order",
     "OrderEvent",
     "OrderItem",

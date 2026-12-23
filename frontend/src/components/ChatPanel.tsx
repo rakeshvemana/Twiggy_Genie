@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type SyntheticEvent } from 'react'
 import type { useGenie } from '../hooks/useGenie'
 import { useVoice } from '../hooks/useVoice'
 import type { ChatItem } from '../lib/chat'
-import { ideasFor } from '../lib/ideas'
+import { ideasFor, weatherLine } from '../lib/ideas'
 import { hush, speak, spokenReply } from '../lib/speech'
 import type { Shop } from '../services/shop'
-import type { Order } from '../types/shop'
+import type { Order, Weather } from '../types/shop'
 import { OrderCard } from './OrderCard'
 import { PreviewCard } from './PreviewCard'
 import { Button, ErrorNote } from './ui'
@@ -56,10 +56,19 @@ function Item({ item, shop, orders, onOrderChange }: { item: ChatItem } & Tracki
   }
 }
 
-export function ChatPanel({ genie, ...tracking }: { genie: ReturnType<typeof useGenie> } & Tracking) {
+interface ChatPanelProps extends Tracking {
+  genie: ReturnType<typeof useGenie>
+  weather?: Weather
+  city?: string
+  guestName: (guest: number) => string
+}
+
+export function ChatPanel({ genie, weather, city, guestName, ...tracking }: ChatPanelProps) {
   const { items, pending, phase, error, act } = genie
   const [draft, setDraft] = useState('')
-  const [ideas] = useState(() => ideasFor(new Date().getHours()))
+  const [hour] = useState(() => new Date().getHours())
+  const ideas = ideasFor(hour, weather)
+  const outside = weather && city ? weatherLine(weather, city) : null
   const end = useRef<HTMLDivElement>(null)
   const ready = phase === 'ready'
   const orderCount = tracking.orders?.length
@@ -102,6 +111,9 @@ export function ChatPanel({ genie, ...tracking }: { genie: ReturnType<typeof use
     return (
       <div className="p-6">
         <ErrorNote>Genie is not set up on this server yet. It needs a GEMINI_API_KEY.</ErrorNote>
+        <p className="mt-3 text-sm text-stone-700">
+          You can still choose dishes in the cart, order with friends and follow your orders.
+        </p>
       </div>
     )
   }
@@ -114,6 +126,7 @@ export function ChatPanel({ genie, ...tracking }: { genie: ReturnType<typeof use
             <div className="py-8 text-center">
               <h1 className="text-2xl font-bold text-stone-900">What would you like to eat?</h1>
               <p className="mt-2 text-stone-600">I always show you the order before anything is placed.</p>
+              {outside && <p className="mt-4 text-sm font-medium text-orange-800">{outside}</p>}
               <div className="mt-6 flex flex-wrap justify-center gap-2">
                 {ideas.map((idea) => (
                   <Button
@@ -140,6 +153,7 @@ export function ChatPanel({ genie, ...tracking }: { genie: ReturnType<typeof use
             <PreviewCard
               pending={pending}
               disabled={!ready}
+              guestName={guestName}
               onApprove={(kind) => {
                 void act({ type: 'approve', preview_id: pending.preview.preview_id, kind })
               }}

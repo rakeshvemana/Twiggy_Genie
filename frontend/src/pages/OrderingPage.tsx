@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CartPanel } from '../components/CartPanel'
+import { Checkout } from '../components/Checkout'
 import { ChatPanel } from '../components/ChatPanel'
+import { GroupPanel } from '../components/GroupPanel'
 import { Logo } from '../components/Logo'
+import { MenuDialog } from '../components/MenuDialog'
 import { OrderCard } from '../components/OrderCard'
 import { ProfileDialog } from '../components/ProfileDialog'
+import { StartCart } from '../components/StartCart'
 import { Button, ErrorNote } from '../components/ui'
 import { useGenie } from '../hooks/useGenie'
+import { useGroup } from '../hooks/useGroup'
 import { useOrders } from '../hooks/useOrders'
 import { errorText, type Shop } from '../services/shop'
-import type { Account, Cart } from '../types/shop'
+import type { Account, Cart, Weather } from '../types/shop'
 
 type Tab = 'chat' | 'cart' | 'orders'
 
@@ -25,6 +30,8 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [tab, setTab] = useState<Tab>('chat')
+  const [menuOf, setMenuOf] = useState<string | null>(null)
+  const [weather, setWeather] = useState<Weather>()
 
   const refresh = useCallback(() => {
     Promise.all([shop.account(), shop.cart()])
@@ -39,11 +46,20 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
   }, [shop])
   useEffect(refresh, [refresh])
 
+  const { group, refresh: refreshGroup } = useGroup(shop, refresh)
+  const city = account?.profile.city
+  useEffect(() => {
+    if (city) shop.weather().then(setWeather, () => undefined) // only a nicer greeting
+  }, [shop, city])
+
+  const guestName = (number: number) => group?.guests.find((guest) => guest.number === number)?.name ?? `friend ${number}`
   const settle = () => {
     refresh()
+    refreshGroup()
     follow()
   }
   const genie = useGenie(shop, { onCart: setCart, onSettled: settle })
+  const restaurantId = group?.restaurant_id ?? cart?.restaurant?.id
   const count = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0
   const tabs: [Tab, string][] = [
     ['chat', 'Chat'],
@@ -99,7 +115,7 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
 
       <main className="flex min-h-0 flex-1">
         <section aria-label="Chat" className={`flex min-w-0 flex-1 flex-col ${only('chat')}`}>
-          <ChatPanel genie={genie} shop={shop} orders={orders} onOrderChange={follow} />
+          <ChatPanel genie={genie} shop={shop} orders={orders} onOrderChange={follow} weather={weather} city={city} guestName={guestName} />
         </section>
         <aside
           className={`min-h-0 overflow-y-auto border-stone-200 p-5 max-lg:flex-1 lg:w-96 lg:border-l ${tab === 'chat' ? 'max-lg:hidden' : ''}`}
@@ -107,7 +123,64 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
           {error && <ErrorNote>{error}</ErrorNote>}
           <section aria-label="Cart" className={only('cart')}>
             <h2 className="mb-3 text-lg font-semibold text-stone-900">Cart</h2>
-            <CartPanel shop={shop} cart={cart} locked={genie.phase === 'busy'} onChange={setCart} />
+            <CartPanel
+              shop={shop}
+              cart={cart}
+              locked={genie.phase === 'busy'}
+              guestName={guestName}
+              avoid={account?.profile.allergens ?? []}
+              empty={
+                group ? (
+                  <p className="text-sm text-stone-600">Nobody has added a dish yet.</p>
+                ) : (
+                  <StartCart shop={shop} onOpenMenu={setMenuOf} onStarted={settle} />
+                )
+              }
+              onChange={setCart}
+            />
+            {cart?.restaurant && (
+              <div className="mt-4">
+                <Checkout
+                  key={cart.restaurant.id}
+                  shop={shop}
+                  guestName={guestName}
+                  disabled={genie.phase === 'busy' || cart.items.some((item) => item.problems.length > 0)}
+                  onPlaced={() => {
+                    settle()
+                    setTab('orders')
+                  }}
+                />
+              </div>
+            )}
+            {restaurantId && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  look="secondary"
+                  onClick={() => {
+                    setMenuOf(restaurantId)
+                  }}
+                >
+                  Add dishes
+                </Button>
+                {!group && (
+                  <Button
+                    look="secondary"
+                    onClick={() => {
+                      shop.startGroup(null).then(settle, (reason: unknown) => {
+                        setError(errorText(reason))
+                      })
+                    }}
+                  >
+                    Order with friends
+                  </Button>
+                )}
+              </div>
+            )}
+            {group && (
+              <div className="mt-4">
+                <GroupPanel shop={shop} group={group} onChange={settle} />
+              </div>
+            )}
           </section>
           <section aria-label="Orders" className={`lg:mt-8 ${only('orders')}`}>
             <h2 className="mb-3 text-lg font-semibold text-stone-900">Orders</h2>
@@ -121,6 +194,17 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
         </aside>
       </main>
 
+      {menuOf && (
+        <MenuDialog
+          shop={shop}
+          restaurantId={menuOf}
+          cart={cart}
+          onChange={setCart}
+          onClose={() => {
+            setMenuOf(null)
+          }}
+        />
+      )}
       {editing && account && (
         <ProfileDialog
           shop={shop}

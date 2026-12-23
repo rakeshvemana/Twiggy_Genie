@@ -120,6 +120,9 @@ class Settings(BaseSettings):
     # 1 = real time. Raise it for demos so an order is delivered in seconds.
     simulator_speed: float = Field(default=1.0, gt=0, le=1000)
 
+    # Asks Open-Meteo for the weather in a city, to suggest food. Needs no key.
+    weather_enabled: bool = True
+
     # ------------------------------------------------------------------ validators
     @field_validator("cors_origins", mode="before")
     @classmethod

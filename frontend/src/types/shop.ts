@@ -37,9 +37,61 @@ export interface LineItem {
   quantity: number
   unit_price: number
   line_total: number
+  /** Number of the friend who added it to a group order. */
+  guest: number | null
+}
+
+export interface MenuDish {
+  id: string
+  name: string
+  price: number
+  spice_level: number
+  allergens: string[]
+  allowed: boolean
+  problems: string[]
+}
+
+export interface Menu {
+  restaurant: { id: string; name: string }
+  dishes: MenuDish[]
+}
+
+export interface RestaurantOption {
+  id: string
+  name: string
+  cuisine: string
+  rating: number
+}
+
+export interface Weather {
+  kind: 'rain' | 'hot' | 'cold' | 'mild' | null
+  temperature: number | null
+}
+
+export interface Group {
+  id: string
+  restaurant_id: string
+  restaurant_name: string
+  locked: boolean
+  guests: { id: string; number: number; name: string; items: LineItem[]; total: number }[]
+}
+
+export interface GroupInfo {
+  restaurant_name: string
+  city: string
+  cuisine: string
+  state: 'open' | 'locked' | 'expired' | 'ordered'
+  order_status: OrderStatus | null
+}
+
+export interface GuestView extends GroupInfo {
+  name: string
+  items: LineItem[]
+  total: number
 }
 
 export interface CartLine extends LineItem {
+  allergens: string[]
   problems: string[]
 }
 
@@ -53,6 +105,15 @@ export interface Cart {
 }
 
 export type OrderStatus = 'PLACED' | 'ACCEPTED' | 'PREPARING' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED'
+
+export const STATUS_TEXT: Record<OrderStatus, string> = {
+  PLACED: 'Order placed',
+  ACCEPTED: 'Accepted by the restaurant',
+  PREPARING: 'Being prepared',
+  OUT_FOR_DELIVERY: 'On its way',
+  DELIVERED: 'Delivered',
+  CANCELLED: 'Cancelled',
+}
 
 export interface Order {
   order_id: string
@@ -69,16 +130,25 @@ export interface Order {
 /** Separate decisions of the user. One never implies another. */
 export type Step = 'budget_override' | 'order' | 'high_value'
 
+export interface Preview {
+  preview_id: string
+  restaurant_name: string
+  items: LineItem[]
+  total: number
+  delivery_address: string
+  eta_minutes: number
+  effective_budget: number | null
+}
+
+/** A preview the web app asked for itself, with the id that places it. */
+export interface OwnPreview extends Preview {
+  confirmation_id: string
+  needs_budget_override: boolean
+  needs_high_value_confirmation: boolean
+}
+
 export interface Pending {
-  preview: {
-    preview_id: string
-    restaurant_name: string
-    items: LineItem[]
-    total: number
-    delivery_address: string
-    eta_minutes: number
-    effective_budget: number | null
-  }
+  preview: Preview
   steps: Step[]
   next_step: Step
 }
