@@ -85,6 +85,10 @@ def _search(arguments: dict[str, Any]) -> str:
     parts = [what or "dishes"]
     if arguments.get("veg_only"):
         parts.append("vegetarian")
+    elif diet := arguments.get("stricter_diet"):
+        parts.append({"veg": "vegetarian", "jain": "Jain"}.get(diet, str(diet)))
+    if avoided := arguments.get("avoid_allergens"):
+        parts.append("no " + " or ".join(dict.fromkeys(str(a).replace("_", " ") for a in avoided)))
     if (price := arguments.get("max_price")) is not None:
         parts.append(f"up to ₹{price}")
     if (minutes := arguments.get("max_eta_minutes")) is not None:

@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, NotFoundError, PolicyError
 from app.core.security import confirmation_hash, new_confirmation_id
+from app.guardrails.food import Stated
 from app.models import (
     Approval,
     Cart,
@@ -55,13 +56,15 @@ class OrderService:
         self._context = context
 
     # ------------------------------------------------------------------ preview
-    async def preview(self, user_id: uuid.UUID, channel: Channel) -> PreviewResponse:
+    async def preview(
+        self, user_id: uuid.UUID, channel: Channel, stated: Stated | None = None
+    ) -> PreviewResponse:
         """Price the cart, re-check every rule and issue a single-use confirmation id."""
         now = self._context.clock()
         async with self._context.sessions.begin() as session:
             cart = await lock_active_cart(session, user_id)
             profile = await load_profile(session, user_id)
-            quote = await self._orderable_quote(session, cart, profile)
+            quote = await self._orderable_quote(session, cart, profile, stated)
             if cart is None:
                 raise _empty_cart()
             if quote.spending.exceeds_default_budget and channel is Channel.EXTERNAL_AGENT:
@@ -106,10 +109,14 @@ class OrderService:
             )
 
     async def _orderable_quote(
-        self, session: AsyncSession, cart: Cart | None, profile: Profile
+        self,
+        session: AsyncSession,
+        cart: Cart | None,
+        profile: Profile,
+        stated: Stated | None = None,
     ) -> Quote:
         """Everything that no approval can override."""
-        quote = await quote_cart(session, self._context, cart, profile) if cart else None
+        quote = await quote_cart(session, self._context, cart, profile, stated) if cart else None
         if quote is None:
             raise _empty_cart()
         if not quote.accepting_orders:

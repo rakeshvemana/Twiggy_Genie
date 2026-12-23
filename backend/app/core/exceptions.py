@@ -89,7 +89,7 @@ class RateLimitedError(AppError):
     code = "rate_limited"
 
 
-def _response(
+def error_response(
     status_code: int,
     code: str,
     message: str,
@@ -122,7 +122,7 @@ _HTTP_CODES = {
 
 def app_error_response(exc: AppError) -> JSONResponse:
     headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
-    return _response(exc.status_code, exc.code, exc.message, exc.details, headers)
+    return error_response(exc.status_code, exc.code, exc.message, exc.details, headers)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -135,7 +135,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         code = _HTTP_CODES.get(exc.status_code, "http_error")
         message = exc.detail if isinstance(exc.detail, str) else "Request failed"
         headers = dict(exc.headers) if exc.headers else None
-        return _response(exc.status_code, code, message, headers=headers)
+        return error_response(exc.status_code, code, message, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -145,10 +145,10 @@ def register_exception_handlers(app: FastAPI) -> None:
             {"loc": [str(part) for part in err.get("loc", ())], "message": err.get("msg", "")}
             for err in exc.errors()
         ]
-        return _response(422, "validation_error", "Request validation failed", details)
+        return error_response(422, "validation_error", "Request validation failed", details)
 
     @app.exception_handler(Exception)
     async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
         # Full detail goes to the log (redacted); the client only gets a generic message.
         logger.error("unhandled exception", exc_info=exc)
-        return _response(500, "internal_error", "Internal server error")
+        return error_response(500, "internal_error", "Internal server error")

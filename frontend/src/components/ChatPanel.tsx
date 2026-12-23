@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react'
 import type { useGenie } from '../hooks/useGenie'
+import { useVoice } from '../hooks/useVoice'
 import type { ChatItem } from '../lib/chat'
+import { ideasFor } from '../lib/ideas'
+import { hush, speak, spokenReply } from '../lib/speech'
 import type { Shop } from '../services/shop'
 import type { Order } from '../types/shop'
 import { OrderCard } from './OrderCard'
 import { PreviewCard } from './PreviewCard'
 import { Button, ErrorNote } from './ui'
-
-const IDEAS = ['Something spicy under ₹300, within 30 minutes', 'A light lunch', 'A dessert under ₹150', 'My usual']
 
 function ToolLine({ text, state }: { text: string; state: 'running' | 'done' | 'refused' }) {
   const mark = { running: '…', done: '✓', refused: '!' }[state]
@@ -58,18 +59,38 @@ function Item({ item, shop, orders, onOrderChange }: { item: ChatItem } & Tracki
 export function ChatPanel({ genie, ...tracking }: { genie: ReturnType<typeof useGenie> } & Tracking) {
   const { items, pending, phase, error, act } = genie
   const [draft, setDraft] = useState('')
+  const [ideas] = useState(() => ideasFor(new Date().getHours()))
   const end = useRef<HTMLDivElement>(null)
   const ready = phase === 'ready'
   const orderCount = tracking.orders?.length
+  // A message that was spoken gets a spoken answer.
+  const answerAloud = useRef(false)
+  const voice = useVoice({
+    onHearing: setDraft,
+    onSaid: (text) => {
+      if (say(text)) answerAloud.current = true
+      else setDraft(text)
+    },
+  })
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
   }, [items, pending, error, orderCount])
 
-  function say(text: string): void {
-    if (!ready || !text.trim()) return
+  useEffect(() => {
+    if (phase !== 'ready' || !answerAloud.current) return
+    answerAloud.current = false
+    speak(error ?? spokenReply({ items, pending }))
+  }, [phase, items, pending, error])
+
+  /** False when there is nothing to send or Genie is still answering. */
+  function say(text: string): boolean {
+    if (!ready || !text.trim()) return false
+    voice.stop()
+    hush()
     setDraft('')
     void act({ type: 'message', text: text.trim() })
+    return true
   }
 
   function submit(event: SyntheticEvent): void {
@@ -94,7 +115,7 @@ export function ChatPanel({ genie, ...tracking }: { genie: ReturnType<typeof use
               <h1 className="text-2xl font-bold text-stone-900">What would you like to eat?</h1>
               <p className="mt-2 text-stone-600">I always show you the order before anything is placed.</p>
               <div className="mt-6 flex flex-wrap justify-center gap-2">
-                {IDEAS.map((idea) => (
+                {ideas.map((idea) => (
                   <Button
                     key={idea}
                     look="secondary"
@@ -128,6 +149,7 @@ export function ChatPanel({ genie, ...tracking }: { genie: ReturnType<typeof use
             />
           )}
           {error && <ErrorNote>{error}</ErrorNote>}
+          {voice.problem && <ErrorNote>{voice.problem}</ErrorNote>}
           <div ref={end} />
         </div>
       </div>
@@ -137,7 +159,7 @@ export function ChatPanel({ genie, ...tracking }: { genie: ReturnType<typeof use
           <input
             className="min-w-0 flex-1 rounded-lg border border-stone-300 px-4 py-2.5 text-base text-stone-900 focus:border-orange-700 focus:outline-2 focus:outline-orange-700"
             aria-label="Message to Genie"
-            placeholder={pending ? 'Say yes, or ask for a change' : 'Tell Genie what you want'}
+            placeholder={voice.listening ? 'Listening…' : pending ? 'Say yes, or ask for a change' : 'Tell Genie what you want'}
             maxLength={1000}
             autoComplete="off"
             value={draft}
@@ -145,6 +167,20 @@ export function ChatPanel({ genie, ...tracking }: { genie: ReturnType<typeof use
               setDraft(e.target.value)
             }}
           />
+          {voice.supported && (
+            <Button
+              look="secondary"
+              aria-label={voice.listening ? 'Stop listening' : 'Speak to Genie'}
+              aria-pressed={voice.listening}
+              disabled={!ready}
+              onClick={voice.listening ? voice.stop : voice.start}
+            >
+              <svg viewBox="0 0 24 24" className={`size-5 ${voice.listening ? 'animate-pulse text-red-700' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+            </Button>
+          )}
           <Button type="submit" disabled={!ready || !draft.trim()}>
             Send
           </Button>

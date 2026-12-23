@@ -10,6 +10,7 @@ import json
 import socket
 import time
 import tomllib
+from collections.abc import AsyncIterator
 
 import pytest
 from fastapi import APIRouter
@@ -193,6 +194,20 @@ async def test_unknown_route_returns_structured_404() -> None:
     err = r.json()["error"]
     assert err["code"] == "not_found"
     assert err["request_id"] == r.headers["x-request-id"]
+
+
+async def test_oversized_bodies_are_refused_with_or_without_a_length() -> None:
+    async def chunks() -> AsyncIterator[bytes]:
+        for _ in range(5):
+            yield b"x" * 20_000
+
+    async with running_app(make_settings()) as (client, _):
+        for content in (b"x" * 100_000, chunks()):
+            response = await client.post("/api/v1/auth/login", content=content)
+            assert response.status_code == 413
+            assert response.json()["error"]["code"] == "too_large"
+        allowed = await client.post("/api/v1/auth/login", content=b"x" * 60_000)
+        assert allowed.status_code == 422
 
 
 async def test_validation_error_is_structured_and_does_not_echo_input() -> None:

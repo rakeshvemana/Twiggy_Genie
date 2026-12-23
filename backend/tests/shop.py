@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -117,7 +117,7 @@ class Shop:
 
 @asynccontextmanager
 async def open_shop(
-    database_url: str, *, model: Any = None, **settings: Any
+    database_url: str, *, models: Sequence[Any] = (), **settings: Any
 ) -> AsyncIterator[Shop]:
     config = make_settings(database_url=database_url, eval_token_enabled=True, **settings)
     engine = create_engine(config)
@@ -126,5 +126,5 @@ async def open_shop(
         await connection.execute(insert(Dish), DISHES)
     await engine.dispose()
     clock = Clock()
-    async with running_app(config, clock=clock, model=model) as (client, app):
+    async with running_app(config, clock=clock, models=models) as (client, app):
         yield Shop(client, app.state.services, clock, app)

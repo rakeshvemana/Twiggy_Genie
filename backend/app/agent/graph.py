@@ -22,7 +22,8 @@ from datetime import datetime
 from typing import Any, Literal, TypedDict
 from zoneinfo import ZoneInfo
 
-from langchain_core.exceptions import ModelRateLimitError
+from httpx2 import TransportError  # what the Gemini client raises when Google does not answer
+from langchain_core.exceptions import ModelAPIError, ModelRateLimitError
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
@@ -41,11 +42,14 @@ from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
 
 from app.agent import trace
+from app.agent.stated import stated_limits, with_limits
+from app.agent.substitutes import NOT_WHAT_THEY_ASKED, swaps_dish
 from app.agent.tools import GenieTools, ToolOutcome
 
 MAX_TOOL_ROUNDS = 8
 HISTORY_TURNS = 12
-RATE_LIMIT_WAITS = 2
+OVERLOAD_WAITS = (2.0, 5.0, 10.0, 20.0)  # seconds, when the provider is briefly unavailable
+RETRIES = len(OVERLOAD_WAITS)
 LONGEST_WAIT_SECONDS = 60.0
 CART_TOOLS = frozenset({"add_to_cart", "update_cart_item", "remove_from_cart", "set_order_budget"})
 _INDIA = ZoneInfo("Asia/Kolkata")
@@ -84,7 +88,7 @@ class Decision(TypedDict, total=False):
 class TurnContext:
     """What a turn needs but must not be saved with the conversation."""
 
-    model: BaseChatModel
+    models: tuple[BaseChatModel, ...]  # the backups come after the main one
     tools: GenieTools
     prompt: str
 
@@ -96,16 +100,21 @@ async def think(state: State, runtime: Genie) -> dict[str, Any]:
     context = runtime.context
     messages = state["messages"]
     exhausted = _tool_rounds(messages) >= MAX_TOOL_ROUNDS
-    model = context.model.bind_tools(
-        context.tools.specs, **({"tool_choice": "none"} if exhausted else {})
-    )
+    options = {"tool_choice": "none"} if exhausted else {}
+    models = [model.bind_tools(context.tools.specs, **options) for model in context.models]
     reply: BaseMessageChunk | None = None
     prompt = [SystemMessage(context.prompt), *_window(messages)]
-    async for chunk in _stream(runtime, model, prompt):
+    restarted = False
+    async for chunk in _stream(runtime, models, prompt):
+        if chunk is None:  # the model stopped halfway, and the reply begins again
+            reply, restarted = None, True
+            continue
         if chunk.text:
-            runtime.stream_writer({"type": "text", "text": chunk.text})
+            runtime.stream_writer({"type": "text", "text": chunk.text, "new": restarted})
+            restarted = False
         reply = chunk if reply is None else reply + chunk
     message = message_chunk_to_message(reply) if reply is not None else AIMessage("")
+    runtime.stream_writer(_usage(reply=message))
     if exhausted:  # some models ignore tool_choice, which would loop until the turn times out
         message = AIMessage(message.text)
     if not message.text and not (isinstance(message, AIMessage) and message.tool_calls):
@@ -128,14 +137,19 @@ async def act(state: State, runtime: Genie) -> dict[str, Any]:
     replies: list[AnyMessage] = []
     previewed = False
     must_ask = _cart_conflict(state["messages"])
+    stated = stated_limits(state["messages"])
     for call in request.tool_calls if isinstance(request, AIMessage) else []:
-        name, arguments = call["name"], call["args"]
+        name, arguments = call["name"], with_limits(call["name"], call["args"], stated)
         if previewed or name not in runtime.context.tools.names:
             text = "Skipped: the user is deciding." if previewed else "There is no such tool."
             replies.append(ToolMessage(text, tool_call_id=call["id"], name=name))
             continue
         if must_ask and name == "remove_from_cart":  # the user must agree to lose the old cart
             replies.append(ToolMessage(ASK_FIRST, tool_call_id=call["id"], name=name))
+            continue
+        said = [*state["messages"], *replies]
+        if name == "add_to_cart" and swaps_dish(said, arguments.get("dish_id")):
+            replies.append(ToolMessage(NOT_WHAT_THEY_ASKED, tool_call_id=call["id"], name=name))
             continue
         outcome, note = await _use(runtime, name, arguments)
         text = outcome.text
@@ -205,9 +219,13 @@ async def place(state: State, runtime: Genie) -> Command[Literal["renew", "__end
     return Command(goto=END, update={"messages": [message], "pending": None})
 
 
-async def renew(_: State, runtime: Genie) -> Command[Literal["approval", "__end__"]]:
+async def renew(state: State, runtime: Genie) -> Command[Literal["approval", "__end__"]]:
     """The preview expired or something changed: show the current one instead of failing."""
-    outcome, _note = await _use(runtime, "preview_order", {})
+    outcome, _note = await _use(
+        runtime,
+        "preview_order",
+        with_limits("preview_order", {}, stated_limits(state["messages"])),
+    )
     if not outcome.ok:
         message = _say(runtime, f"I could not prepare the order again. {outcome.reason}")
         return Command(goto=END, update={"messages": [message], "pending": None})
@@ -226,30 +244,57 @@ def build_graph(checkpointer: BaseCheckpointSaver[Any]) -> CompiledStateGraph[An
 
 
 # ---------------------------------------------------------------------- helpers
+def _usage(*, waited_seconds: float = 0, reply: AnyMessage | None = None) -> dict[str, Any]:
+    """What the model cost, for the evaluation. The web app ignores it."""
+    tokens = getattr(reply, "usage_metadata", None) or {}
+    return {
+        "type": "usage",
+        "model": (getattr(reply, "response_metadata", None) or {}).get("model_name"),
+        "model_calls": int(reply is not None),
+        "input_tokens": tokens.get("input_tokens", 0),
+        "output_tokens": tokens.get("output_tokens", 0),
+        "waited_seconds": waited_seconds,
+    }
+
+
 async def _stream(
-    runtime: Genie, model: Runnable[Any, AIMessage], prompt: Sequence[AnyMessage]
+    runtime: Genie, models: Sequence[Runnable[Any, AIMessage]], prompt: Sequence[AnyMessage]
 ) -> AsyncIterator[Any]:
-    """The model's reply. Waits out a per-minute limit, which would otherwise lose the turn."""
-    for waits_left in reversed(range(RATE_LIMIT_WAITS + 1)):
-        started = False
-        try:
-            async for chunk in model.astream(prompt):
-                started = True
-                yield chunk
-            return
-        except ModelRateLimitError as error:
-            seconds = _wait_for(error)
-            if started or seconds is None or not waits_left:
-                raise
+    """The reply of the first model that answers. Waits only when none of them can.
+
+    None means that a reply broke off: drop what came before.
+    """
+    for attempt in range(RETRIES + 1):
+        waits: list[float] = []
+        for position, model in enumerate(models, start=1):
+            started = False
+            try:
+                async for chunk in model.astream(prompt):
+                    started = True
+                    yield chunk
+                return
+            except (ModelRateLimitError, ModelAPIError, TransportError) as error:
+                if started:
+                    yield None
+                wait = _wait_for(error, attempt)
+                waits += [] if wait is None else [wait]
+                if position == len(models) and not waits:
+                    raise
+        seconds = min(waits)
         label = f"Many requests right now, continuing in about {round(seconds)} seconds"
         runtime.stream_writer({"type": "tool", "label": label, "state": "running"})
         await asyncio.sleep(seconds)
-        done = {"type": "tool", "label": "Waited for the AI limit", "state": "done"}
-        runtime.stream_writer(done)
+        done = {"type": "tool", "label": "Waited for the AI service", "state": "done"}
+        runtime.stream_writer({**done, "waiting": True})
+        runtime.stream_writer(_usage(waited_seconds=seconds))
 
 
-def _wait_for(error: ModelRateLimitError) -> float | None:
+def _wait_for(error: Exception, attempt: int) -> float | None:
     """How long to wait, or None when waiting is pointless, as with a daily limit."""
+    if attempt >= RETRIES:
+        return None
+    if not isinstance(error, ModelRateLimitError):
+        return OVERLOAD_WAITS[attempt]
     text = str(error)
     found = _RETRY_AFTER.search(text)
     if found is None or "PerDay" in text:

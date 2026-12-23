@@ -42,6 +42,19 @@ DietName = Annotated[Diet, BeforeValidator(_lowercase)]
 AllergenNames = Annotated[
     list[str], Field(default_factory=list, max_length=30), AfterValidator(normalize_allergens)
 ]
+AvoidedAllergens = Annotated[
+    list[str],
+    Field(
+        max_length=30,
+        description="Allergens the user mentioned that are not in their profile, such as "
+        "['peanut']. Dishes containing them are left out or refused",
+    ),
+    AfterValidator(normalize_allergens),
+]
+StatedDiet = Annotated[
+    DietName,
+    Field(description="Diet the user mentioned for this order, when stricter than their profile"),
+]
 Budget = Annotated[int, Field(gt=0, le=MAX_BUDGET)]
 Email = Annotated[
     str,

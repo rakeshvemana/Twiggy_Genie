@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import secrets
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime
 
@@ -18,9 +18,9 @@ from langchain_core.language_models import BaseChatModel
 from pydantic import SecretStr
 
 from app import __version__
-from app.agent.model import create_model
+from app.agent.model import create_models
 from app.agent.service import GenieService
-from app.api.middleware import RequestContextMiddleware
+from app.api.middleware import BodyLimitMiddleware, RequestContextMiddleware
 from app.api.routes import routers
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
@@ -41,9 +41,9 @@ DESCRIPTION = (
 def create_app(
     settings: Settings | None = None,
     clock: Callable[[], datetime] = utc_now,
-    model: BaseChatModel | None = None,
+    models: Sequence[BaseChatModel] = (),
 ) -> FastAPI:
-    """`model` replaces the configured language model, for tests."""
+    """`models` replaces the configured language models, for tests."""
     settings = settings or get_settings()
     if settings.jwt_secret is None:  # impossible in production: settings validation requires it
         settings = settings.model_copy(update={"jwt_secret": SecretStr(secrets.token_hex(32))})
@@ -58,7 +58,7 @@ def create_app(
         context = ServiceContext(create_session_factory(engine), settings, clock)
         app.state.services = Services.build(context)
         app.state.genie = GenieService(
-            app, app.state.services, context, model or create_model(settings)
+            app, app.state.services, context, models or create_models(settings)
         )
         logger.info(
             "application started",
@@ -93,6 +93,7 @@ def create_app(
     register_exception_handlers(app)
     # Middleware order: the last one added is the outermost. CORS must wrap the request
     # context layer so that its error responses also carry CORS headers.
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,

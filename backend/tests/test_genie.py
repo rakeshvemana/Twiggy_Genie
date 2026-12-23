@@ -16,7 +16,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from langchain_core.exceptions import ModelRateLimitError
+from httpx2 import ReadTimeout
+from langchain_core.exceptions import ModelAPIError, ModelRateLimitError
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
@@ -35,6 +36,10 @@ from app.models.enums import OrderStatus
 from tests.shop import INJECTION, Caller, Shop, open_shop
 
 pytestmark = pytest.mark.integration
+
+
+class BrokenOff(AIMessage):
+    """A reply that stops halfway."""
 
 
 class ScriptedModel(BaseChatModel):
@@ -66,6 +71,9 @@ class ScriptedModel(BaseChatModel):
 
     def _stream(self, messages: Any, *_: Any, **__: Any) -> Iterator[ChatGenerationChunk]:
         reply = self._next(messages)
+        if isinstance(reply, BrokenOff):
+            yield ChatGenerationChunk(message=AIMessageChunk(reply.text))
+            raise ModelAPIError("503 UNAVAILABLE")
         for word in reply.text.split(" ") if reply.text else []:
             yield ChatGenerationChunk(message=AIMessageChunk(f"{word} "))
         calls = [
@@ -150,7 +158,7 @@ class Chat:
 async def open_chat(database: str, diet: str = "nonveg", **options: Any) -> AsyncIterator[Chat]:
     profile = {key: options.pop(key) for key in ("budget", "allergens") if key in options}
     model = ScriptedModel()
-    async with open_shop(database, model=model, **options) as shop:
+    async with open_shop(database, models=[model], **options) as shop:
         yield Chat(shop, model, await shop.user(diet, **profile))
 
 
@@ -335,7 +343,7 @@ async def test_failures_are_explained_and_the_chat_recovers(chat: Chat) -> None:
     failed = await chat.say("hi", RuntimeError("key AIza-secret is bad"))
     assert failed.of("error")[0]["code"] == "genie_failed"
     assert "secret" not in str(failed.events)
-    limited = await chat.say("hi", RuntimeError("429 RESOURCE_EXHAUSTED"))
+    limited = await chat.say("hi", ModelRateLimitError("429 RequestsPerDay"))
     assert limited.of("error")[0]["code"] == "model_busy"
     assert (await chat.say("hi", "Hello!")).text.strip() == "Hello!"
 
@@ -355,12 +363,90 @@ async def test_a_per_minute_limit_is_waited_out_but_a_daily_one_is_not(
     turn = await chat.say("cart?", use(("view_cart", {})), minute, "It is empty.")
     assert "It is empty." in turn.text
     assert waited == [37.4]
-    assert turn.trace[-1] == "Waited for the AI limit"
+    assert turn.trace[-1] == "Waited for the AI service"
     assert not turn.of("error")
 
     assert (await chat.say("hi", day)).of("error")[0]["code"] == "model_busy"
-    assert (await chat.say("hi", minute, minute, minute)).of("error")[0]["code"] == "model_busy"
-    assert len(waited) == 3
+    assert (await chat.say("hi", *[minute] * 5)).of("error")[0]["code"] == "model_busy"
+    assert len(waited) == 5
+
+
+async def test_the_backup_model_answers_at_once(
+    migrated_database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def sleep(_: float) -> None:
+        raise AssertionError("no waiting while a backup can answer")
+
+    monkeypatch.setattr("app.agent.graph.asyncio", SimpleNamespace(sleep=sleep))
+    main, backup = ScriptedModel(), ScriptedModel(script=["Hello!", "Hi again!", "Still here!"])
+    async with open_shop(migrated_database, models=[main, backup]) as shop:
+        chat = Chat(shop, main, await shop.user())
+        for failure, reply in [
+            (ModelAPIError("503 UNAVAILABLE"), "Hello!"),
+            (ModelRateLimitError("quotaId: PerDay"), "Hi again!"),
+            (ReadTimeout("no answer"), "Still here!"),
+        ]:
+            assert (await chat.say("hi", failure)).text.strip() == reply
+
+
+async def test_a_reply_that_breaks_off_starts_again(chat: Chat, monkeypatch: Any) -> None:
+    async def sleep(_: float) -> None: ...
+
+    monkeypatch.setattr("app.agent.graph.asyncio", SimpleNamespace(sleep=sleep))
+    turn = await chat.say("hi", BrokenOff("Hel"), "Hello!")
+    texts = turn.of("text")
+    assert [texts[0]["text"], texts[1]["text"].strip(), texts[1]["new"]] == ["Hel", "Hello!", True]
+    assert turn.of("error") == []
+    saved = await chat.user.ok("GET", chat.path)
+    assert [item["text"].strip() for item in saved["items"]] == ["hi", "Hello!"]
+
+
+async def test_a_missing_dish_is_not_swapped_without_asking(chat: Chat) -> None:
+    def search(query: str | None) -> AIMessage:
+        return use(("search_restaurants", {"query": query} if query else {}))
+
+    add = use(("add_to_cart", {"dish_id": "D0005"}))
+    asked = await chat.say(
+        "mutton biryani please",
+        search("mutton biryani"),
+        search("biryani"),
+        add,
+        "Chicken instead?",
+    )
+    assert asked.of("cart") == []
+    agreed = await chat.say("yes, the chicken one", add, "Done.")
+    assert agreed.trace == ["Cart now has 1 x Chicken Biryani"]
+
+
+async def test_a_vague_or_corrected_search_is_not_a_missing_dish(chat: Chat) -> None:
+    def search(**filters: Any) -> AIMessage:
+        return use(("search_restaurants", filters))
+
+    noodles = use(("add_to_cart", {"dish_id": "D0001"}))
+    turns = [
+        ("a light lunch", search(query="light lunch"), search()),
+        ("cheap veg noodles", search(query="veg noodles", max_price=1), search(query="noodles")),
+        ("noodles", search(query="noodles", max_price=1), search(query="noodles")),
+    ]
+    for text, first, second in turns:
+        turn = await chat.say(text, first, second, noodles, "Done.")
+        assert len(turn.of("cart")) == 1, text
+
+
+async def test_a_short_outage_of_the_model_is_retried(
+    chat: Chat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waited.append(seconds)
+
+    monkeypatch.setattr("app.agent.graph.asyncio", SimpleNamespace(sleep=sleep))
+    down = ModelAPIError("503 UNAVAILABLE")
+    turn = await chat.say("hi", down, down, "Hello!")
+    assert (turn.text.strip(), waited) == ("Hello!", [2.0, 5.0])
+    assert turn.of("usage")[-1]["model_calls"] == 1
+    assert (await chat.say("hi", *[down] * 5)).of("error")[0]["code"] == "model_busy"
 
 
 async def test_the_old_cart_is_kept_until_the_user_agrees_to_replace_it(chat: Chat) -> None:
@@ -373,6 +459,25 @@ async def test_the_old_cart_is_kept_until_the_user_agrees_to_replace_it(chat: Ch
 
     replaced = await chat.say("yes, replace them", remove, other, "Done.")
     assert replaced.trace[-1] == "Cart now has 1 x Chicken Biryani"
+
+
+async def test_an_allergen_mentioned_in_the_chat_is_enforced_even_if_the_model_ignores_it(
+    chat: Chat,
+) -> None:
+    """D0004 has peanuts, which this user's profile does not list."""
+    search = use(("search_restaurants", {"query": "chicken"}))
+    add = use(("add_to_cart", {"dish_id": "D0004"}))
+    turn = await chat.say("chinese chicken, no peanuts", search, add, "That has peanuts.")
+    assert "no peanut" in turn.trace[0]
+    assert "contains peanut" in turn.trace[1]
+    assert (await chat.say("add it anyway", add, "I cannot.")).trace[0].endswith("contains peanut")
+
+
+async def test_a_limit_mentioned_later_blocks_the_cart(chat: Chat) -> None:
+    await chat.say("kung pao", use(("add_to_cart", {"dish_id": "D0004"})), "Added.")
+    turn = await chat.say("wait, I'm vegetarian", use(("preview_order", {})), "It has chicken.")
+    assert turn.pending is None
+    assert "must not be served" in turn.trace[0]
 
 
 async def test_every_tool_call_has_an_answer_after_a_crash(
@@ -419,7 +524,7 @@ async def test_a_restarted_server_continues_the_conversation(migrated_database: 
         settings, clock, model = chat.shop.app.state.settings, chat.shop.clock, chat.model
     from tests.conftest import running_app
 
-    async with running_app(settings, clock=clock, model=model) as (client, _):
+    async with running_app(settings, clock=clock, models=[model]) as (client, _):
         chat.user = Caller(client, chat.user.token)
         assert "is placed" in (await chat.say("yes")).text
 
@@ -442,6 +547,16 @@ async def test_one_turn_at_a_time_and_an_hourly_limit(migrated_database: str) ->
         assert len(await chat.orders()) == 1
         body = {"type": "message", "text": "hi"}
         assert await chat.user.refused("POST", chat.path, body) == "rate_limited"
+
+
+async def test_new_accounts_do_not_escape_the_limit_for_everyone(migrated_database: str) -> None:
+    async with open_chat(migrated_database, genie_total_turns_per_hour=2) as chat:
+        await chat.say("hi", "Hello!")
+        await chat.say("hi", "Hello!")
+        stranger = await chat.shop.user()
+        path = f"/genie/conversations/{uuid.uuid4()}"
+        body = {"type": "message", "text": "hi"}
+        assert await stranger.refused("POST", path, body) == "rate_limited"
 
 
 async def test_without_a_key_only_the_chat_is_missing(shop: Shop) -> None:

@@ -21,13 +21,14 @@ import uuid
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.core.exceptions import ErrorBody, ErrorResponse
+from app.core.exceptions import ErrorBody, ErrorResponse, error_response
 from app.core.logging import request_id_var
 
 logger = logging.getLogger("app.request")
 
 REQUEST_ID_HEADER = b"x-request-id"
 _SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+MAX_BODY_BYTES = 64 * 1024  # the longest valid request, a chat message, is far smaller
 _QUIET_PATHS = frozenset({"/health"})  # logged at DEBUG: orchestrators poll these constantly
 
 
@@ -94,3 +95,40 @@ class RequestContextMiddleware:
                 },
             )
             request_id_var.reset(token)
+
+
+class BodyLimitMiddleware:
+    """Refuses oversized requests before they are held in memory or parsed.
+
+    Reads the whole body first, so it also covers bodies sent without a Content-Length.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        body, more = b"", True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > MAX_BODY_BYTES:
+                refused = error_response(413, "too_large", "The request is too large")
+                refused.headers["Connection"] = "close"  # the rest of the body is not read
+                await refused(scope, receive, send)
+                return
+        replayed = False
+
+        async def replay() -> Message:
+            nonlocal replayed
+            if replayed:
+                return await receive()
+            replayed = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        await self.app(scope, replay, send)

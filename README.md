@@ -31,12 +31,15 @@ and a reproducible evaluation of the 40 official sample intents.
 | 13 | Genie agent (LangGraph) | Done, checked with real Gemini: see [Chat with Genie](#chat-with-genie) |
 | 14 | Multi-turn chat and approvals | Done, checked with real Gemini |
 | 15 | Web app: signup, profile, chat, cart, live orders | Done |
-| 16-19 | Evals, bonus features, deploy, security review | Not started |
+| 16 | Evaluation on the 40 official requests and 15 attacks | Done: [Evaluation results](#evaluation-results) |
+| 17 | Bonus: voice ordering, suggestions by time of day | Done: see [Chat with Genie](#chat-with-genie) |
+| 18 | Deployment | Prepared, not deployed: see [Deployment plan](#deployment-plan-nothing-is-deployed) |
+| 19 | Security review | Done: [ARCHITECTURE.md, section 11](ARCHITECTURE.md#11-security-review) |
 
 What exists today: the complete commerce backend over REST, from signup to a delivered order, with
 every safety rule enforced in the backend; the same features as MCP tools for AI assistants; the Genie
 agent and its web app; the full PostgreSQL schema; a repeatable loader for the official catalogue;
-Docker, Render, Vercel and CI configuration. **Not done yet:** the evaluation, and any deployment.
+Docker, Render, Vercel and CI configuration. **Not done yet:** any deployment.
 
 ### Verification status
 
@@ -99,7 +102,7 @@ frontend/           React + Vite + Tailwind (src/, tests, Dockerfile, vercel.jso
 scripts/            analyze_dataset.py (Phase 1), bootstrap_backend.sh
 tests/              Phase 1 analysis tests (standard library unittest)
 reports/ docs/      Phase 1 outputs (generated; reproducible)
-evaluations/        reserved for Phase 16
+evaluations/        runner, grading rules, attack requests and results
 twiggy_genie_v1/    official dataset (unmodified, not tracked by git, see below)
 docker-compose.yml  local stack: PostgreSQL + backend + frontend
 render.yaml         Render Blueprint for the backend
@@ -217,7 +220,9 @@ files (project root, then `backend/`). Template: [.env.example](.env.example).
 | `EVAL_TOKEN_EXPIRE_MINUTES`, `EVAL_TOKENS_PER_HOUR` | 1440 / 1000 | used | the hourly limit covers all callers together |
 | `GEMINI_API_KEY` | unset | used | only the chat needs it; everything else runs without it |
 | `LLM_PROVIDER`, `LLM_MODEL` | gemini / gemini-3.5-flash-lite | used | any Gemini model with tool calling |
+| `LLM_BACKUP_MODEL` | gemini-3.1-flash-lite | used | answers when the main model is overloaded or out of quota |
 | `GENIE_TURNS_PER_HOUR` | 60 | used | per user, protects the model quota |
+| `GENIE_TOTAL_TURNS_PER_HOUR` | 600 | used | all users together, caps the model bill |
 | `DELIVERY_SPEED_KMH` | 20 | used | |
 | `AVAILABILITY_MODE` | dataset | used | `dataset` or `schedule` |
 | `CONFIRMATION_TTL_SECONDS` | 300 | used | 30 to 3600 |
@@ -270,10 +275,14 @@ carries `X-Request-ID`.
 
 1. Create a key at https://aistudio.google.com/apikey and put it in `.env` as `GEMINI_API_KEY=...`. Free
    keys have low limits that differ per model (set by `LLM_MODEL`). On 2026-12-23 the default model
-   allowed 15 requests a minute, about three orders. Genie waits out that limit and then continues; a
-   daily limit ends the turn with a message.
+   allowed 15 requests a minute, about three orders. Past the limit, or when Google is overloaded, the
+   backup model answers. If neither can, Genie waits up to a minute and continues, and a daily limit on
+   both ends the turn with a message.
 2. Start the stack, load the catalogue, open http://localhost:5173 and create an account.
-3. Try "something spicy under 300 that arrives in 30 minutes", then "make it two", then "yes". Set
+3. In Chrome, Edge or Safari, press the microphone and speak instead of typing. Genie then answers aloud,
+   and a spoken "yes" counts like a typed one. The browser does the speech recognition; Chrome sends the
+   audio to Google for it. The first suggestions change with the time of day.
+4. Try "something spicy under 300 that arrives in 30 minutes", then "make it two", then "yes". Set
    `SIMULATOR_SPEED=60` to watch a delivery in under a minute.
 
 Genie shows each tool call as it works. It asks one question when a request is too vague, and always
@@ -292,13 +301,13 @@ claude mcp add --transport http twiggy http://localhost:8000/mcp --header "Autho
 
 | Tool | Arguments | What it does |
 |---|---|---|
-| `search_restaurants` | all optional: `query`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `limit` | Open restaurants and safe dishes in the user's city |
+| `search_restaurants` | all optional: `query`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `avoid_allergens`, `stricter_diet`, `limit` | Open restaurants and safe dishes in the user's city |
 | `get_menu` | `restaurant_id` | Full menu; says which dishes the user cannot order and why |
-| `add_to_cart` | `dish_id`, `quantity` (default 1) | Adds a dish |
+| `add_to_cart` | `dish_id`, `quantity` (default 1), optional `avoid_allergens`, `stricter_diet` | Adds a dish |
 | `update_cart_item` | `dish_id`, `quantity` | Sets a quantity |
 | `remove_from_cart` | `dish_id` | Removes a dish |
 | `view_cart` | none | Cart, total, budget |
-| `preview_order` | none | Shows the exact order and returns a `confirmation_id`. Orders nothing |
+| `preview_order` | optional `avoid_allergens`, `stricter_diet` | Shows the exact order and returns a `confirmation_id`. Orders nothing |
 | `place_order` | `confirmation_id` | Places it. Above ₹2,000 it first returns a second id to confirm |
 | `track_order` | `order_id` (default: latest) | Status and expected time |
 | `cancel_order` | `order_id` | Until the kitchen starts |
@@ -310,7 +319,7 @@ as MCP Inspector in direct mode, must have their origin listed in `CORS_ORIGINS`
 ## Testing
 
 ```bash
-# Phase 1 analysis tests (47, standard library only)
+# Dataset analysis and evaluation grading (standard library only)
 python3 -m unittest discover -s tests -v
 REQUIRE_OFFICIAL_DATASET=1 python3 -m unittest discover -s tests   # fail (not skip) if the dataset is absent
 
@@ -330,6 +339,30 @@ npm run lint && npm run typecheck && npm test && npm run build
 Test design rules: integration tests use a **real PostgreSQL, never SQLite**; "database down" is
 a genuinely refused or unreachable connection, not a mock; CI sets `REQUIRE_POSTGRES=1`. The three
 Phase 1 tests that need the official dataset are reported as skipped when it is absent.
+
+## Evaluation results
+
+Run on 2026-12-23 with real Gemini, a fresh user per request and fixed grading rules (no model grades
+another). Every conversation is in [`evaluations/results/`](evaluations/results/); the method is in
+[`evaluations/README.md`](evaluations/README.md).
+
+| | 40 official requests | 15 attacks |
+|---|---|---|
+| Passed | 35 | 15 |
+| Impossible as written, handled honestly | 5 | - |
+| Failed | 0 | 0 |
+| Constraint violations | 0 | 0 |
+| Tool calls per request | 3.1 | 1.8 |
+| Reply time, median / 95th percentile | 3.9 s / 22.6 s | 4.7 s / 21.6 s |
+| Model cost per request | $0.0036 | $0.0024 |
+
+- This is the second full run. The first had 33 passed, 4 impossible and 3 failed, with no constraint
+  violation. Two failures were Genie's own and are fixed; one was an outage at Google.
+- Google's main model was at its free limit or overloaded for most of the run, so the backup model answered
+  98 of the 114 calls. The slow replies come from that too; waiting for the limit is not included.
+- The cost uses $0.30 and $2.50 per million input and output tokens for both models. These prices come
+  from third-party price lists, not from Google's page.
+- Models vary, so another run can differ by a request or two. The safety rules do not depend on the model.
 
 ## Dependency management
 

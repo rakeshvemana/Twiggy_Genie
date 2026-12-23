@@ -7,6 +7,7 @@ Events sent to the browser, as JSON objects with a `type`:
     cart      the cart after a change
     preview   the order waiting for the user and the next step, or null
     order     an order was placed
+    usage     tokens of one model call, or the time waited for the model's limit
     error     the turn failed; `code` and `message`
     done      the turn is over
 """
@@ -18,10 +19,12 @@ import logging
 import re
 import uuid
 from collections import deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
+from httpx2 import TransportError
+from langchain_core.exceptions import ModelAPIError, ModelRateLimitError
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.graph.state import CompiledStateGraph
@@ -124,20 +127,20 @@ class GenieService:
         app: ASGIApp,
         services: Services,
         context: ServiceContext,
-        model: BaseChatModel | None,
+        models: Sequence[BaseChatModel],
     ) -> None:
         self._app = app
         self._services = services
         self._settings: Settings = context.settings
         self._clock = context.clock
-        self._model = model
+        self._models = tuple(models)
         self._store = ConversationStore(context.settings)
         self._running: dict[str, asyncio.Task[None]] = {}
-        self._recent: dict[uuid.UUID, deque[datetime]] = {}
+        self._recent: dict[uuid.UUID | None, deque[datetime]] = {}  # None: everyone
 
     @property
     def available(self) -> bool:
-        return self._model is not None
+        return bool(self._models)
 
     async def close(self) -> None:
         for task in list(self._running.values()):
@@ -153,19 +156,19 @@ class GenieService:
 
         The turn runs on its own, so closing the browser never stops it half way.
         """
-        model = self._require_model()
+        models = self._require_models()
         thread = _thread(user_id, conversation_id)
         if thread in self._running:
             raise ConflictError("Genie is still answering. Wait a moment.", code="busy")
         self._count_turn(user_id)
         events: asyncio.Queue[Event | None] = asyncio.Queue()
-        task = asyncio.create_task(self._turn(model, user_id, thread, action, events))
+        task = asyncio.create_task(self._turn(models, user_id, thread, action, events))
         self._running[thread] = task
         task.add_done_callback(lambda _: self._running.pop(thread, None))
         return _drain(events)
 
     async def conversation(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> Conversation:
-        self._require_model()
+        self._require_models()
         graph = await self._graph()
         state = await graph.aget_state(_config(_thread(user_id, conversation_id)))
         pending = _waiting(state)
@@ -177,7 +180,7 @@ class GenieService:
     # ------------------------------------------------------------------ one turn
     async def _turn(
         self,
-        model: BaseChatModel,
+        models: tuple[BaseChatModel, ...],
         user_id: uuid.UUID,
         thread: str,
         action: Action,
@@ -185,7 +188,7 @@ class GenieService:
     ) -> None:
         try:
             async with asyncio.timeout(TURN_SECONDS):
-                await self._run(model, user_id, thread, action, events)
+                await self._run(models, user_id, thread, action, events)
         except AppError as error:
             events.put_nowait({"type": "error", "code": error.code, "message": error.message})
         except TimeoutError:
@@ -198,7 +201,7 @@ class GenieService:
 
     async def _run(
         self,
-        model: BaseChatModel,
+        models: tuple[BaseChatModel, ...],
         user_id: uuid.UUID,
         thread: str,
         action: Action,
@@ -223,7 +226,7 @@ class GenieService:
             timedelta(seconds=TURN_SECONDS * 2),
         )
         async with connect(self._app, token) as tools:
-            turn = TurnContext(model, tools, system_prompt(account.profile))
+            turn = TurnContext(models, tools, system_prompt(account.profile))
             async for event in graph.astream(step, config, context=turn, stream_mode="custom"):
                 events.put_nowait(event)
         waiting = _waiting(await graph.aget_state(config))
@@ -282,22 +285,29 @@ class GenieService:
         return PendingPreview(preview=preview, steps=steps, next_step=remaining[0])
 
     # ------------------------------------------------------------------ helpers
-    def _require_model(self) -> BaseChatModel:
-        if self._model is None:
+    def _require_models(self) -> tuple[BaseChatModel, ...]:
+        if not self._models:
             raise GenieUnavailableError("The chat needs a GEMINI_API_KEY on the server")
-        return self._model
+        return self._models
 
     async def _graph(self) -> CompiledStateGraph[Any, Any, Any, Any]:
         return build_graph(await self._store.open())
 
     def _count_turn(self, user_id: uuid.UUID) -> None:
         now = self._clock()
-        turns = self._recent.setdefault(user_id, deque())
-        while turns and turns[0] <= now - timedelta(hours=1):
-            turns.popleft()
-        if len(turns) >= self._settings.genie_turns_per_hour:
-            raise RateLimitedError("That is a lot of messages. Please try again later.")
-        turns.append(now)
+        settings = self._settings
+        checks = [
+            (user_id, settings.genie_turns_per_hour, "That is a lot of messages."),
+            (None, settings.genie_total_turns_per_hour, "Genie is very busy right now."),
+        ]
+        counts = [self._recent.setdefault(key, deque()) for key, _, _ in checks]
+        for turns, (_, limit, reason) in zip(counts, checks, strict=True):
+            while turns and turns[0] <= now - timedelta(hours=1):
+                turns.popleft()
+            if len(turns) >= limit:
+                raise RateLimitedError(f"{reason} Please try again later.")
+        for turns in counts:
+            turns.append(now)
 
 
 def _thread(user_id: uuid.UUID, conversation_id: uuid.UUID) -> str:
@@ -344,6 +354,10 @@ def _failure(code: str, message: str) -> Event:
 def _explain(error: Exception) -> Event:
     """Say what the user can do. The provider's own text stays in the log."""
     logger.error("genie turn failed", exc_info=error)
-    if "RESOURCE_EXHAUSTED" in repr(error) or getattr(error, "code", None) == 429:
+    while isinstance(error, ExceptionGroup):  # the MCP client's task group wraps what went wrong
+        error = error.exceptions[0]
+    if isinstance(error, ModelRateLimitError):
         return _failure("model_busy", "Genie has reached its AI limit. Please try again later.")
+    if isinstance(error, (ModelAPIError, TransportError)):
+        return _failure("model_busy", "The AI service is overloaded. Please try again in a minute.")
     return _failure("genie_failed", "Genie could not finish that. Please try again.")

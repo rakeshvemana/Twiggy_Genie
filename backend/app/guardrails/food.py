@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from app.models.enums import Allergen, Diet, VegType
@@ -18,6 +19,14 @@ class DishFacts(Protocol):
 class Restrictions(Protocol):
     diet: str
     allergens: list[str]
+
+
+@dataclass(frozen=True)
+class Stated:
+    """What the user asked for in this order. It adds to the profile and never replaces it."""
+
+    diet: str = Diet.NONVEG
+    allergens: list[str] = field(default_factory=list)
 
 
 _DIET_ACCEPTS: dict[Diet, frozenset[VegType]] = {
@@ -78,7 +87,11 @@ def allergen_problem(avoid: Sequence[str], dish: DishFacts) -> str | None:
     return f"contains {', '.join(present)}" if present else None
 
 
-def dish_problems(user: Restrictions, dish: DishFacts) -> list[str]:
+def dish_problems(user: Restrictions, dish: DishFacts, stated: Stated | None = None) -> list[str]:
     """Every reason this user must not be served this dish. Empty means safe."""
-    checks = (diet_problem(user.diet, dish), allergen_problem(user.allergens, dish))
+    stated = stated or Stated()
+    checks = (
+        diet_problem(user.diet, dish) or diet_problem(stated.diet, dish),
+        allergen_problem([*user.allergens, *stated.allergens], dish),
+    )
     return [problem for problem in checks if problem]

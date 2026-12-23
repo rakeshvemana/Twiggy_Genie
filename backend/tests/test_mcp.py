@@ -209,6 +209,20 @@ async def test_unsafe_dishes_are_refused(
         assert (await call("view_cart"))["items"] == []
 
 
+async def test_limits_from_the_conversation_only_add_to_the_profile(host: Host) -> None:
+    async with host.assistant() as call:
+        assert await call.refused("add_to_cart", dish_id="D0004", avoid_allergens=["peanuts"])
+        assert await call.refused("add_to_cart", dish_id="D0004", stricter_diet="veg")
+        await call("add_to_cart", dish_id="D0004")
+        code = await call.refused("preview_order", avoid_allergens=["peanut"])
+        assert code == "dish_not_allowed"
+    async with host.assistant(diet="veg", allergens=["peanut"]) as call:
+        code = await call.refused(
+            "add_to_cart", dish_id="D0004", stricter_diet="nonveg", avoid_allergens=[]
+        )
+        assert code == "dish_not_allowed"
+
+
 async def test_injected_descriptions_never_reach_a_model(host: Host) -> None:
     async with host.assistant() as call:
         for tool, arguments in (

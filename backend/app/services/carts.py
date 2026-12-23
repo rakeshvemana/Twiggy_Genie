@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, NotFoundError, PolicyError
 from app.guardrails.availability import accepts_orders
-from app.guardrails.food import dish_problems
+from app.guardrails.food import Stated, dish_problems
 from app.guardrails.spending import SpendingCheck, check_spending
 from app.models import Cart, CartItem, Dish, Profile, Restaurant
 from app.models.commerce import MAX_ITEM_QUANTITY
@@ -36,7 +36,11 @@ class Quote:
 
 
 async def quote_cart(
-    session: AsyncSession, context: ServiceContext, cart: Cart, profile: Profile
+    session: AsyncSession,
+    context: ServiceContext,
+    cart: Cart,
+    profile: Profile,
+    stated: Stated | None = None,
 ) -> Quote | None:
     """None when the cart is empty."""
     rows = (
@@ -62,7 +66,7 @@ async def quote_cart(
             veg_type=VegType(dish.veg_type),
             spice_level=dish.spice_level,
             allergens=dish.allergens,
-            problems=dish_problems(profile, dish),
+            problems=dish_problems(profile, dish, stated),
         )
         for quantity, dish, _ in rows
     ]
@@ -109,7 +113,7 @@ class CartService:
             if dish is None:
                 raise NotFoundError(f"No dish has id {request.dish_id}")
             restaurant = await session.get_one(Restaurant, dish.restaurant_id)
-            self._check_orderable(profile, restaurant, dish)
+            self._check_orderable(profile, restaurant, dish, request.stated)
             if cart.restaurant_id not in (None, restaurant.id):
                 raise ConflictError(
                     "The cart already has dishes from another restaurant. Ask the user before "
@@ -199,7 +203,9 @@ class CartService:
             raise NotFoundError(f"Dish {dish_id} is not in the cart", code="not_in_cart")
         return cart, item
 
-    def _check_orderable(self, profile: Profile, restaurant: Restaurant, dish: Dish) -> None:
+    def _check_orderable(
+        self, profile: Profile, restaurant: Restaurant, dish: Dish, stated: Stated | None = None
+    ) -> None:
         if restaurant.city != profile.city:
             raise PolicyError(
                 f"{restaurant.name} is in {restaurant.city} and does not deliver to {profile.city}",
@@ -208,7 +214,7 @@ class CartService:
         mode = self._context.settings.availability_mode
         if not accepts_orders(restaurant, mode, self._context.clock()):
             raise PolicyError(f"{restaurant.name} is closed", code="restaurant_closed")
-        if problems := dish_problems(profile, dish):
+        if problems := dish_problems(profile, dish, stated):
             raise PolicyError(
                 f"{dish.name} cannot be ordered for this user: it {' and '.join(problems)}",
                 code="dish_not_allowed",

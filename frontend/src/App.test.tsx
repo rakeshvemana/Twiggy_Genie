@@ -1,7 +1,8 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import type { Recognition } from './lib/speech'
 import { requestUrl } from './test/helpers'
 import type { Action, Cart, GenieEvent, Order, Pending, Step } from './types/shop'
 
@@ -73,6 +74,44 @@ function fakeBackend(replies: GenieEvent[][], overrides: Record<string, () => Re
   vi.stubGlobal('fetch', fetchFake)
   const actions = () => calls.filter((c) => c.method === 'POST' && c.path.startsWith('/genie')).map((c) => c.body as Action)
   return { calls, state, actions }
+}
+
+/** The browser's speech APIs, driven by the test. */
+function fakeSpeech() {
+  const made: Recognition[] = []
+  const spoken: string[] = []
+  class FakeRecognition implements Recognition {
+    lang = ''
+    interimResults = false
+    onresult: Recognition['onresult'] = null
+    onerror: Recognition['onerror'] = null
+    onend: Recognition['onend'] = null
+    start = vi.fn()
+    abort = vi.fn()
+    constructor() {
+      made.push(this)
+    }
+  }
+  vi.stubGlobal('webkitSpeechRecognition', FakeRecognition)
+  vi.stubGlobal('SpeechSynthesisUtterance', class {
+      text: string
+      constructor(text: string) {
+        this.text = text
+      }
+    })
+  vi.stubGlobal('speechSynthesis', { cancel: vi.fn(), speak: (utterance: { text: string }) => spoken.push(utterance.text) })
+  return {
+    spoken,
+    hear: (transcript: string, isFinal: boolean) => {
+      act(() => made.at(-1)?.onresult?.({ results: [Object.assign([{ transcript }], { isFinal })] }))
+    },
+    fail: (error: string) => {
+      act(() => {
+        made.at(-1)?.onerror?.({ error })
+        made.at(-1)?.onend?.()
+      })
+    },
+  }
 }
 
 const signedIn = () => {
@@ -189,5 +228,68 @@ describe('App', () => {
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeInTheDocument()
     expect(localStorage.getItem('twiggy.token')).toBeNull()
+  })
+
+  it('orders by voice and reads the preview aloud', async () => {
+    signedIn()
+    const mic = fakeSpeech()
+    const backend = fakeBackend([
+      [
+        { type: 'text', text: 'Veg Noodles is the best match.' },
+        { type: 'preview', pending: waitingFor('order') },
+      ],
+      [{ type: 'text', text: 'Your order is placed.' }, { type: 'order', order_id: 'o1' }, { type: 'preview', pending: null }],
+    ])
+    const user = userEvent.setup()
+    render(<App />)
+    const button = await screen.findByRole('button', { name: 'Speak to Genie' })
+    await waitFor(() => {
+      expect(button).toBeEnabled()
+    })
+    await user.click(button)
+    mic.hear('noodles for', false)
+    expect(screen.getByLabelText('Message to Genie')).toHaveValue('noodles for')
+    expect(backend.actions()).toEqual([])
+    mic.hear('noodles for the office', true)
+    await waitFor(() => {
+      expect(mic.spoken).toEqual([
+        'Veg Noodles is the best match. 11 Veg Noodles, from Noodle House. ₹2,200, in about 20 minutes. Say yes to place the order.',
+      ])
+    })
+    await user.click(screen.getByRole('button', { name: 'Speak to Genie' }))
+    mic.hear('Yes', true)
+    await waitFor(() => {
+      expect(mic.spoken[1]).toBe('Your order is placed.')
+    })
+    expect(backend.actions()).toEqual([
+      { type: 'message', text: 'noodles for the office' },
+      { type: 'message', text: 'Yes' },
+    ])
+  })
+
+  it('explains a blocked microphone, and stays silent for typed messages', async () => {
+    signedIn()
+    const mic = fakeSpeech()
+    fakeBackend([[{ type: 'text', text: 'Hello!' }]])
+    const user = userEvent.setup()
+    render(<App />)
+    const button = await screen.findByRole('button', { name: 'Speak to Genie' })
+    await waitFor(() => {
+      expect(button).toBeEnabled()
+    })
+    await user.click(button)
+    mic.fail('not-allowed')
+    expect(await screen.findByText(/Allow the microphone/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Message to Genie'), 'hi{Enter}')
+    expect(await screen.findByText('Hello!')).toBeInTheDocument()
+    expect(mic.spoken).toEqual([])
+  })
+
+  it('has no microphone button without speech recognition', async () => {
+    signedIn()
+    fakeBackend([])
+    render(<App />)
+    await screen.findByLabelText('Message to Genie')
+    expect(screen.queryByRole('button', { name: 'Speak to Genie' })).not.toBeInTheDocument()
   })
 })
