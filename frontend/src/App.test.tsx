@@ -7,7 +7,7 @@ import { requestUrl } from './test/helpers'
 import type { Action, Cart, GenieEvent, Order, Pending, Step } from './types/shop'
 
 const PROFILE = { diet: 'veg', allergens: ['peanut'], city: 'Pune', address: null, lat: null, lng: null, default_budget: 400 }
-const ITEM = { dish_id: 'D1', name: 'Veg Noodles', quantity: 11, unit_price: 200, line_total: 2200, problems: [] }
+const ITEM = { dish_id: 'D1', name: 'Veg Noodles', quantity: 11, unit_price: 200, line_total: 2200, guest: null, allergens: [], problems: [] }
 const CART: Cart = {
   restaurant: { id: 'R1', name: 'Noodle House', accepting_orders: true },
   items: [ITEM],
@@ -62,6 +62,9 @@ function fakeBackend(replies: GenieEvent[][], overrides: Record<string, () => Re
       'POST /auth/signup': () => Response.json({ token: 'token-1' }, { status: 201 }),
       'GET /me': () => Response.json({ id: 'u1', email: 'a@b.co', profile: PROFILE }),
       'GET /cart': () => Response.json(CART),
+      'GET /cart/group': () => Response.json(null),
+      'GET /me/weather': () => Response.json({ kind: null, temperature: null }),
+      'GET /restaurants': () => Response.json({ restaurants: [{ id: 'R1', name: 'Noodle House', cuisine: 'Chinese', rating: 4.2 }] }),
       'PUT /cart/items/D1': () => Response.json({ ...CART, items: [{ ...ITEM, quantity: 12 }] }),
       'GET /order-events': () => events({ orders: state.orders }),
       'GET /genie': () => Response.json({ items: [], pending: null }),
@@ -114,12 +117,15 @@ function fakeSpeech() {
   }
 }
 
+const GROUP = '0b7c1a52-6c1e-4d5f-9a3b-2f4e6d8c0a11'
+
 const signedIn = () => {
   localStorage.setItem('twiggy.token', 'token-1')
 }
 
 beforeEach(() => {
   localStorage.clear()
+  location.hash = ''
   Element.prototype.scrollIntoView = vi.fn()
 })
 
@@ -208,6 +214,90 @@ describe('App', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'One more Veg Noodles' }))
     expect(await screen.findByText('12')).toBeInTheDocument()
     expect(backend.calls.at(-1)).toEqual({ method: 'PUT', path: '/cart/items/D1', body: { quantity: 12 } })
+  })
+
+  it('opens a demo without an account', async () => {
+    const backend = fakeBackend([], { 'POST /api/eval/token': () => Response.json({ token: 'demo' }) })
+    render(<App />)
+    await userEvent.click(screen.getByRole('button', { name: 'Try it without an account' }))
+    expect(await screen.findByText('What would you like to eat?')).toBeInTheDocument()
+    expect(backend.calls.find((call) => call.path === '/api/eval/token')?.body).toMatchObject({ diet: 'veg', allergens: ['peanut'] })
+  })
+
+  it('orders without Genie, with the same three decisions', async () => {
+    signedIn()
+    const preview = {
+      ...waitingFor('order').preview,
+      confirmation_id: 'first',
+      needs_budget_override: true,
+      needs_high_value_confirmation: true,
+    }
+    const answers = [
+      { status: 'confirmation_required', confirmation_id: 'second' },
+      { status: 'placed', confirmation_id: null },
+    ]
+    const backend = fakeBackend([], {
+      'POST /cart/preview': () => Response.json(preview),
+      'POST /previews/p1/approvals': () => Response.json({}),
+      'POST /orders': () => Response.json(answers.shift()),
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Review order' }))
+    await user.click(await screen.findByRole('button', { name: 'Allow ₹2,200' }))
+    await user.click(await screen.findByRole('button', { name: 'Place order for ₹2,200' }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm ₹2,200' }))
+    expect(await screen.findByRole('button', { name: 'Review order' })).toBeInTheDocument()
+    expect(backend.calls.filter((call) => call.path === '/orders').map((call) => call.body)).toEqual([
+      { confirmation_id: 'first' },
+      { confirmation_id: 'second' },
+    ])
+  })
+
+  it('shows the host what friends added, and warns about the host’s own allergens', async () => {
+    signedIn()
+    const chikki = { ...ITEM, dish_id: 'D2', name: 'Peanut Chikki', quantity: 2, guest: 1, allergens: ['peanut'] }
+    fakeBackend([], {
+      'GET /cart': () => Response.json({ ...CART, items: [ITEM, chikki] }),
+      'GET /cart/group': () =>
+        Response.json({
+          id: GROUP, restaurant_id: 'R1', restaurant_name: 'Noodle House', locked: false,
+          guests: [{ id: 'g1', number: 1, name: 'Asha', items: [chikki], total: 400 }],
+        }),
+    })
+    render(<App />)
+    expect(await screen.findByText(/2 for Asha/)).toHaveTextContent('Contains peanut, which you avoid')
+    expect(screen.getByLabelText('Link for friends')).toHaveValue(`${location.origin}/#group=${GROUP}`)
+    expect(screen.getByText('Owes ₹400')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'One more Peanut Chikki' })).not.toBeInTheDocument()
+  })
+
+  it('lets a friend join from the link and blocks unsafe dishes', async () => {
+    location.hash = `#group=${GROUP}`
+    const info = { restaurant_name: 'Noodle House', city: 'Pune', cuisine: 'Chinese', state: 'open', order_status: null }
+    const view = { ...info, name: 'Asha', items: [], total: 0 }
+    const dish = { id: 'D1', name: 'Veg Noodles', price: 200, spice_level: 2, allergens: [], allowed: true, problems: [] }
+    const unsafe = { ...dish, id: 'D2', name: 'Peanut Chikki', allowed: false, problems: ['contains peanut'] }
+    const backend = fakeBackend([], {
+      [`GET /groups/${GROUP}`]: () => Response.json(info),
+      [`POST /groups/${GROUP}/guests`]: () => Response.json({ guest_token: 'guest-1' }, { status: 201 }),
+      [`GET /groups/${GROUP}/me`]: () => Response.json(view),
+      [`GET /groups/${GROUP}/menu`]: () => Response.json({ dishes: [dish, unsafe] }),
+      [`PUT /groups/${GROUP}/items/D1`]: () => Response.json({ ...view, items: [{ ...ITEM, quantity: 1 }], total: 200 }),
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(await screen.findByLabelText('Your name'), 'Asha')
+    await user.click(screen.getByLabelText('Peanut'))
+    await user.click(screen.getByRole('button', { name: 'Join and see the menu' }))
+    expect(await screen.findByText('Not for you: contains peanut')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add Peanut Chikki' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add Veg Noodles' }))
+    expect(await screen.findByText('Asha, your dishes come to ₹200')).toBeInTheDocument()
+    expect(backend.calls.find((call) => call.path.endsWith('/guests'))?.body).toEqual({
+      name: 'Asha', diet: 'nonveg', allergens: ['peanut'],
+    })
+    expect(localStorage.getItem('twiggy.token')).toBeNull()
   })
 
   it('says so when the server has no language model', async () => {

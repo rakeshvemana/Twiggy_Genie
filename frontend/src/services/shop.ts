@@ -1,4 +1,23 @@
-import type { Account, Action, Cart, Conversation, GenieEvent, Order, Profile } from '../types/shop'
+import type {
+  Account,
+  Action,
+  Allergen,
+  Cart,
+  Conversation,
+  Diet,
+  GenieEvent,
+  Group,
+  GroupInfo,
+  GuestView,
+  Menu,
+  MenuDish,
+  Order,
+  OwnPreview,
+  Profile,
+  RestaurantOption,
+  Step,
+  Weather,
+} from '../types/shop'
 
 /** An error the user can read: the backend's own message, or why it could not be reached. */
 export class ShopError extends Error {
@@ -37,7 +56,7 @@ async function send(
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   let response: Response
   try {
-    response = await fetch(`${baseUrl}/api/v1${path}`, {
+    response = await fetch(`${baseUrl}${path.startsWith('/api/') ? '' : '/api/v1'}${path}`, {
       method,
       headers,
       signal,
@@ -95,6 +114,28 @@ export async function logIn(baseUrl: string, email: string, password: string): P
   return ((await response.json()) as { token: string }).token
 }
 
+/** A ready-made account for a first look. It lasts a day and cannot be opened again after logging out. */
+export async function tryDemo(baseUrl: string): Promise<string> {
+  const profile = { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 500 }
+  const response = await send({ baseUrl }, 'POST', '/api/eval/token', profile)
+  return ((await response.json()) as { token: string }).token
+}
+
+/** What a friend can do with the link of a group order. */
+export function createGuest(baseUrl: string, groupId: string, token?: string) {
+  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    return (await (await send({ baseUrl, token }, method, `/groups/${groupId}${path}`, body)).json()) as T
+  }
+  return {
+    info: () => call<GroupInfo>('GET', ''),
+    join: async (name: string, diet: Diet, allergens: Allergen[]) =>
+      (await call<{ guest_token: string }>('POST', '/guests', { name, diet, allergens })).guest_token,
+    view: () => call<GuestView>('GET', '/me'),
+    menu: () => call<{ dishes: MenuDish[] }>('GET', '/menu'),
+    setQuantity: (dishId: string, quantity: number) => call<GuestView>('PUT', `/items/${dishId}`, { quantity }),
+  }
+}
+
 /** Everything a signed-in user can do. */
 export function createShop(options: Options) {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -105,12 +146,33 @@ export function createShop(options: Options) {
     account: () => call<Account>('GET', '/me'),
     saveProfile: (profile: Profile) => call<Account>('PUT', '/me/profile', profile),
 
+    weather: () => call<Weather>('GET', '/me/weather'),
+
+    restaurants: async () =>
+      (await call<{ restaurants: RestaurantOption[] }>('GET', '/restaurants?limit=20')).restaurants,
+    menu: (restaurantId: string) => call<Menu>('GET', `/restaurants/${restaurantId}/menu`),
+
+    group: () => call<Group | null>('GET', '/cart/group'),
+    startGroup: (restaurantId: string | null) => call<Group>('POST', '/cart/group', { restaurant_id: restaurantId }),
+    lockGroup: (locked: boolean) => call<Group>('PUT', '/cart/group/lock', { locked }),
+    removeGuest: (guestId: string) => call<Group>('DELETE', `/cart/group/guests/${guestId}`),
+    endGroup: async () => {
+      await send(options, 'DELETE', '/cart/group')
+    },
+
     cart: () => call<Cart>('GET', '/cart'),
+    addDish: (dishId: string) => call<Cart>('POST', '/cart/items', { dish_id: dishId }),
     setQuantity: (dishId: string, quantity: number) => call<Cart>('PUT', `/cart/items/${dishId}`, { quantity }),
     removeDish: (dishId: string) => call<Cart>('DELETE', `/cart/items/${dishId}`),
     clearCart: () => call<Cart>('DELETE', '/cart'),
     setOrderLimit: (amount: number | null) => call<Cart>('PUT', '/cart/budget', { amount }),
 
+    preview: () => call<OwnPreview>('POST', '/cart/preview'),
+    approve: (previewId: string, kind: Step) => call<unknown>('POST', `/previews/${previewId}/approvals`, { kind }),
+    placeOrder: (confirmationId: string) =>
+      call<{ status: 'placed' | 'confirmation_required'; confirmation_id: string | null }>('POST', '/orders', {
+        confirmation_id: confirmationId,
+      }),
     cancelOrder: (orderId: string) => call<Order>('POST', `/orders/${orderId}/cancel`),
     /** The recent orders now and after every change, until none of them is on its way. */
     async *followOrders(signal: AbortSignal): AsyncGenerator<{ orders: Order[] }> {

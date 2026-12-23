@@ -7,6 +7,7 @@ the catalogue, the profile and the total exactly. The language model has no say 
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from enum import Enum, auto
@@ -287,15 +288,19 @@ class OrderService:
         )
         session.add(order)
         await session.flush()
+        # The user and their friends may have chosen the same dish: the kitchen gets one line.
+        quantities = Counter[str]()
+        for line in quote.lines:
+            quantities[line.dish_id] += line.quantity
         session.add_all(
             OrderItem(
                 order_id=order.id,
                 dish_id=line.dish_id,
                 dish_name=line.name,
                 unit_price=line.unit_price,
-                quantity=line.quantity,
+                quantity=quantities[line.dish_id],
             )
-            for line in quote.lines
+            for line in {line.dish_id: line for line in quote.lines}.values()
         )
         session.add(OrderEvent(order_id=order.id, status=OrderStatus.PLACED, occurred_at=now))
         await session.flush()

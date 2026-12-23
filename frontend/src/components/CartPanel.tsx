@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent } from 'react'
+import { useState, type ReactNode, type SyntheticEvent } from 'react'
 import { rupees } from '../lib/format'
 import { errorText, type Shop } from '../services/shop'
 import type { Cart } from '../types/shop'
@@ -11,10 +11,15 @@ interface CartPanelProps {
   cart: Cart | null
   /** True while Genie works, because it may be changing the cart. */
   locked: boolean
+  /** Shown when there is nothing to list. */
+  empty: ReactNode
+  guestName: (guest: number) => string
+  /** The user's own allergens: friends' dishes may contain them, but travel in the same bag. */
+  avoid: string[]
   onChange: (cart: Cart) => void
 }
 
-export function CartPanel({ shop, cart, locked, onChange }: CartPanelProps) {
+export function CartPanel({ shop, cart, locked, empty, guestName, avoid, onChange }: CartPanelProps) {
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [limit, setLimit] = useState<string | null>(null)
@@ -43,14 +48,14 @@ export function CartPanel({ shop, cart, locked, onChange }: CartPanelProps) {
     <div className="space-y-4">
       {error && <ErrorNote>{error}</ErrorNote>}
       {!cart.restaurant ? (
-        <p className="text-sm text-stone-600">Your cart is empty. Tell Genie what you feel like eating.</p>
+        empty
       ) : (
         <>
           <p className="font-semibold text-stone-900">{cart.restaurant.name}</p>
           {!cart.restaurant.accepting_orders && <ErrorNote>This restaurant is closed right now.</ErrorNote>}
           <ul className="divide-y divide-stone-200">
             {cart.items.map((item) => (
-              <li key={item.dish_id} className="py-3 first:pt-0">
+              <li key={`${item.guest ?? 0} ${item.dish_id}`} className="py-3 first:pt-0">
                 <div className="flex justify-between gap-3 text-sm">
                   <span className="font-medium text-stone-900">{item.name}</span>
                   <span className="tabular-nums">{rupees(item.line_total)}</span>
@@ -60,6 +65,17 @@ export function CartPanel({ shop, cart, locked, onChange }: CartPanelProps) {
                     {problem}
                   </p>
                 ))}
+                {item.guest ? (
+                  <p className="mt-1 text-xs text-stone-600">
+                    {item.quantity} for {guestName(item.guest)}
+                    {item.allergens.some((allergen) => avoid.includes(allergen)) && (
+                      <strong className="block font-medium text-amber-800">
+                        Contains {item.allergens.filter((a) => avoid.includes(a)).join(', ').replaceAll('_', ' ')}, which you
+                        avoid. Keep it apart.
+                      </strong>
+                    )}
+                  </p>
+                ) : (
                 <div className="mt-2 flex items-center gap-1">
                   <Button
                     look="secondary"
@@ -100,6 +116,7 @@ export function CartPanel({ shop, cart, locked, onChange }: CartPanelProps) {
                     Remove
                   </Button>
                 </div>
+                )}
               </li>
             ))}
           </ul>

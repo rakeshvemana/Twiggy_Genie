@@ -7,10 +7,11 @@ import uuid
 from collections import defaultdict
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
 from app.guardrails.availability import accepts_orders
-from app.guardrails.food import dish_problems
+from app.guardrails.food import Restrictions, dish_problems
 from app.models import Dish, Profile, Restaurant
 from app.models.enums import VegType
 from app.schemas.commerce import (
@@ -130,21 +131,31 @@ class CatalogueService:
             restaurant = await session.get(Restaurant, restaurant_id)
             if restaurant is None:
                 raise NotFoundError(f"No restaurant has id {restaurant_id}")
-            dishes = await session.scalars(
-                select(Dish).where(Dish.restaurant_id == restaurant_id).order_by(Dish.id)
-            )
             return MenuResponse(
                 restaurant=self._summary(profile, restaurant),
                 delivers_to_user=restaurant.city == profile.city,
-                dishes=[
-                    MenuDish(
-                        **self._dish(profile, restaurant, dish).model_dump(),
-                        allowed=not (problems := dish_problems(profile, dish)),
-                        problems=problems,
-                    )
-                    for dish in dishes
-                ],
+                dishes=await self.marked_dishes(session, profile, restaurant, profile),
             )
+
+    async def marked_dishes(
+        self,
+        session: AsyncSession,
+        profile: Profile,
+        restaurant: Restaurant,
+        eater: Restrictions,
+    ) -> list[MenuDish]:
+        """`profile` says where the food goes, `eater` whose diet and allergens count."""
+        dishes = await session.scalars(
+            select(Dish).where(Dish.restaurant_id == restaurant.id).order_by(Dish.id)
+        )
+        return [
+            MenuDish(
+                **self._dish(profile, restaurant, dish).model_dump(),
+                allowed=not (problems := dish_problems(eater, dish)),
+                problems=problems,
+            )
+            for dish in dishes
+        ]
 
     @staticmethod
     def _named_dishes(query: str | None, restaurant: Restaurant, dishes: list[Dish]) -> list[Dish]:

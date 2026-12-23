@@ -1,16 +1,10 @@
 import { useState } from 'react'
 import { clockTime, rupees } from '../lib/format'
 import { errorText, type Shop } from '../services/shop'
-import type { Order, OrderStatus } from '../types/shop'
+import { STATUS_TEXT, type Order, type OrderStatus } from '../types/shop'
 import { Button, ErrorNote } from './ui'
 
-const STAGES: [OrderStatus, string][] = [
-  ['PLACED', 'Order placed'],
-  ['ACCEPTED', 'Accepted by the restaurant'],
-  ['PREPARING', 'Being prepared'],
-  ['OUT_FOR_DELIVERY', 'On its way'],
-  ['DELIVERED', 'Delivered'],
-]
+const STAGES: OrderStatus[] = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']
 
 interface OrderCardProps {
   shop: Shop
@@ -23,7 +17,7 @@ export function OrderCard({ shop, order, onChange }: OrderCardProps) {
   const [error, setError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState(false)
 
-  const stage = STAGES.findIndex(([status]) => status === order.status)
+  const stage = STAGES.indexOf(order.status)
   const cancelled = order.status === 'CANCELLED'
 
   async function cancel(): Promise<void> {
@@ -49,7 +43,7 @@ export function OrderCard({ shop, order, onChange }: OrderCardProps) {
       </p>
       {!cancelled && (
         <div className="mt-3 grid grid-cols-5 gap-1" aria-hidden="true">
-          {STAGES.map(([status], index) => (
+          {STAGES.map((status, index) => (
             <span
               key={status}
               className={`h-1.5 rounded-full ${index <= stage ? 'bg-emerald-600' : 'bg-stone-200'}`}
@@ -59,7 +53,7 @@ export function OrderCard({ shop, order, onChange }: OrderCardProps) {
       )}
       <div className="mt-2 flex min-h-10 flex-wrap items-center justify-between gap-2 text-sm">
         <p aria-live="polite">
-          <strong className="font-semibold text-stone-900">{cancelled ? 'Cancelled' : STAGES[stage]?.[1]}</strong>
+          <strong className="font-semibold text-stone-900">{STATUS_TEXT[order.status]}</strong>
           {!cancelled && order.status !== 'DELIVERED' && (
             <span className="text-stone-600">, expected around {clockTime(order.estimated_delivery_at)}</span>
           )}

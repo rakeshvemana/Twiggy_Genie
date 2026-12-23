@@ -20,12 +20,13 @@ function question(step: Step, { preview }: Pending): { ask: string; button: stri
 interface PreviewCardProps {
   pending: Pending
   disabled: boolean
+  guestName?: (guest: number) => string
   onApprove: (step: Step) => void
   onDismiss: () => void
 }
 
 /** The exact order and the one decision it is waiting for. Nothing is ordered before the last step. */
-export function PreviewCard({ pending, disabled, onApprove, onDismiss }: PreviewCardProps) {
+export function PreviewCard({ pending, disabled, guestName, onApprove, onDismiss }: PreviewCardProps) {
   const { preview, steps, next_step: step } = pending
   const { ask, button } = question(step, pending)
   return (
@@ -43,9 +44,10 @@ export function PreviewCard({ pending, disabled, onApprove, onDismiss }: Preview
       </div>
       <ul className="mt-3 space-y-1 text-sm text-stone-700">
         {preview.items.map((item) => (
-          <li key={item.dish_id} className="flex justify-between gap-3">
+          <li key={`${item.guest ?? 0} ${item.dish_id}`} className="flex justify-between gap-3">
             <span>
               {item.quantity} × {item.name}
+              {item.guest && <span className="text-stone-500"> for {guestName?.(item.guest) ?? `friend ${item.guest}`}</span>}
             </span>
             <span className="tabular-nums">{rupees(item.line_total)}</span>
           </li>

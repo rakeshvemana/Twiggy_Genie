@@ -8,7 +8,9 @@ from app.services.accounts import AccountService
 from app.services.carts import CartService
 from app.services.catalogue import CatalogueService
 from app.services.context import ServiceContext
+from app.services.groups import GroupService
 from app.services.orders import OrderService
+from app.services.weather import WeatherService
 
 
 @dataclass(frozen=True)
@@ -17,12 +19,18 @@ class Services:
     catalogue: CatalogueService
     carts: CartService
     orders: OrderService
+    groups: GroupService
+    weather: WeatherService
 
     @classmethod
     def build(cls, context: ServiceContext) -> Services:
+        catalogue = CatalogueService(context)
+        orders = OrderService(context)
         return cls(
             AccountService(context),
-            CatalogueService(context),
+            catalogue,
             CartService(context),
-            OrderService(context),
+            orders,
+            GroupService(context, catalogue, orders),
+            WeatherService(context),
         )

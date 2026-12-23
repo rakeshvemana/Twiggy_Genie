@@ -1,5 +1,5 @@
-import { useState, type SyntheticEvent } from 'react'
-import { errorText, logIn, signUp } from '../services/shop'
+import { useState } from 'react'
+import { errorText, logIn, signUp, tryDemo } from '../services/shop'
 import { NEW_PROFILE } from '../types/shop'
 import { ProfileFields } from './ProfileFields'
 import { Button, ErrorNote, Field, inputClass } from './ui'
@@ -18,12 +18,11 @@ export function AuthCard({ baseUrl, onSignedIn }: AuthCardProps) {
   const [error, setError] = useState<string | null>(null)
   const isNew = mode === 'signup'
 
-  async function submit(event: SyntheticEvent): Promise<void> {
-    event.preventDefault()
+  async function open(getToken: () => Promise<string>): Promise<void> {
     setWorking(true)
     setError(null)
     try {
-      onSignedIn(await (isNew ? signUp(baseUrl, email, password, profile) : logIn(baseUrl, email, password)))
+      onSignedIn(await getToken())
     } catch (reason) {
       setError(errorText(reason))
       setWorking(false)
@@ -32,13 +31,28 @@ export function AuthCard({ baseUrl, onSignedIn }: AuthCardProps) {
 
   return (
     <section aria-labelledby="auth-heading" className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+      <div className="mb-6 rounded-xl bg-orange-50 p-4">
+        <Button
+          className="w-full"
+          disabled={working}
+          onClick={() => {
+            void open(() => tryDemo(baseUrl))
+          }}
+        >
+          Try it without an account
+        </Button>
+        <p className="mt-2 text-sm text-stone-700">
+          Opens a demo in Bengaluru: vegetarian, allergic to peanuts, budget ₹500. You can change all of it.
+        </p>
+      </div>
       <h2 id="auth-heading" className="text-xl font-semibold text-stone-900">
         {isNew ? 'Create your account' : 'Log in'}
       </h2>
       <form
         className="mt-5 space-y-4"
         onSubmit={(event) => {
-          void submit(event)
+          event.preventDefault()
+          void open(() => (isNew ? signUp(baseUrl, email, password, profile) : logIn(baseUrl, email, password)))
         }}
       >
         <Field label="Email">

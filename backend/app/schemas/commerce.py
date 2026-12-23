@@ -121,6 +121,10 @@ class LineItem(BaseModel):
     quantity: int
     unit_price: int
     line_total: int
+    guest: int | None = Field(
+        default=None,
+        description="Number of the friend who added it to a group order; null for the user",
+    )
 
 
 class CartLine(LineItem):
