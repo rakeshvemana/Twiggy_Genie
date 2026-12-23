@@ -1,0 +1,57 @@
+# Render Blueprint for the Twiggy Genie backend (FastAPI + future MCP server).
+#
+# STATUS: every field below was checked against Render's published Blueprint spec and validated
+# against Render's JSON schema (https://render.com/schema/render.yaml.json) on 2026-12-23.
+# It has NOT been deployed: nothing is created until you connect the repo in the Render dashboard.
+#
+# Secrets are never stored here. `sync: false` makes Render ask for the value in the dashboard.
+# The database is Neon (external), so no Render database is declared.
+services:
+  - type: web
+    name: twiggy-genie-api
+    runtime: docker
+    plan: free              # free tier: sleeps after 15 min idle (~1 min cold start); see README
+    region: singapore       # cannot be changed later; pick the Neon region to match
+    rootDir: backend
+    dockerfilePath: ./Dockerfile   # relative to rootDir
+    dockerContext: .               # relative to rootDir
+    healthCheckPath: /health       # liveness only; deliberately independent of the database
+    autoDeployTrigger: checksPass  # deploy only when GitHub CI passes
+    maxShutdownDelaySeconds: 30    # lets in-flight requests/streams finish after SIGTERM
+    # Render injects PORT itself (default 10000); the container binds 0.0.0.0:${PORT}.
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      # Swagger UI on the public service: helpful for judges, exposes only the API contract.
+      - key: API_DOCS_ENABLED
+        value: "true"
+      # Neon connection string. Prefer the POOLED host here; see README "Neon" for details.
+      - key: DATABASE_URL
+        sync: false
+      # Browser origins allowed to call the API, e.g. https://twiggy-genie.vercel.app
+      - key: CORS_ORIGINS
+        sync: false
+      # Random 256-bit value generated once by Render (reserved for Phase 5 authentication).
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "60"
+      # Reserved: enabled when the evaluation endpoint exists (Phase 5).
+      - key: EVAL_TOKEN_ENABLED
+        value: "false"
+      - key: DELIVERY_SPEED_KMH
+        value: "20"
+      - key: AVAILABILITY_MODE
+        value: dataset
+      - key: CONFIRMATION_TTL_SECONDS
+        value: "300"
+      - key: HIGH_VALUE_ORDER_THRESHOLD
+        value: "2000"
+      # GEMINI_API_KEY / LLM_MODEL are intentionally absent: added in Phase 13 via the dashboard.
+      # MIGRATION_DATABASE_URL (Neon direct, non-pooled URL) can be added in the dashboard.

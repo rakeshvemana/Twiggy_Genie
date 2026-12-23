@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+
+jobs:
+  # ------------------------------------------------------------------------------------------
+  # Phase 1 dataset-analysis tests. Standard library only.
+  # Most tests are self-contained (synthetic data). Three end-to-end tests need the official
+  # dataset, which is NOT in the public repository (no redistribution licence): they are reported
+  # as SKIPPED with a visible warning, and become hard failures if the dataset is present or
+  # REQUIRE_OFFICIAL_DATASET=1 is set.
+  # ------------------------------------------------------------------------------------------
+  dataset-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Self-contained analysis tests
+        run: python -m unittest discover -s tests -v
+      - name: Official-dataset tests
+        run: |
+          if [ -d twiggy_genie_v1 ]; then
+            echo "Official dataset present: running dataset-dependent tests as REQUIRED"
+            REQUIRE_OFFICIAL_DATASET=1 python -m unittest discover -s tests -v
+            python scripts/analyze_dataset.py --no-write >/dev/null
+            sha256sum --check --strict --ignore-missing reports/dataset_checksums.sha256
+          else
+            echo "::warning title=Official dataset not in repository::3 end-to-end analysis tests were SKIPPED because the official dataset is not redistributed in this repo. Run them locally with REQUIRE_OFFICIAL_DATASET=1."
+          fi
+
+  # ------------------------------------------------------------------------------------------
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: twiggy_ci
+          POSTGRES_PASSWORD: twiggy_ci_password
+          POSTGRES_DB: twiggy_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twiggy_ci -d twiggy_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      # Integration tests must run against real PostgreSQL and may never be skipped in CI.
+      REQUIRE_POSTGRES: "1"
+      TEST_DATABASE_URL: postgresql://twiggy_ci:twiggy_ci_password@localhost:5432/twiggy_ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.lock
+      - name: Install locked dependencies
+        run: pip install -r requirements-dev.lock
+      - name: Ruff lint
+        run: ruff check .
+      - name: Ruff format check
+        run: ruff format --check .
+      - name: Unit and PostgreSQL integration tests
+        run: pytest -v
+      - name: Alembic can reach the database
+        run: alembic current
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+
+  # ------------------------------------------------------------------------------------------
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Production build
+        run: npm run build
+        env:
+          VITE_API_BASE_URL: https://api.example.invalid
+
+  # ------------------------------------------------------------------------------------------
+  # Exercises the Dockerfiles and the Compose file, which cannot be built on every developer
+  # machine. Builds only; no pushes, no secrets.
+  # ------------------------------------------------------------------------------------------
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet
+      - name: Build backend image (production target)
+        run: docker build --target prod -t twiggy-genie-backend:ci backend
+      - name: Build backend image (dev target)
+        run: docker build --target dev -t twiggy-genie-backend:ci-dev backend
+      - name: Build frontend dev image
+        run: docker build --target dev -t twiggy-genie-frontend:ci frontend
+      - name: Production image runs as non-root and answers /health
+        run: |
+          test "$(docker run --rm --entrypoint id twiggy-genie-backend:ci -u)" != "0"
+          docker run -d --name api -p 8000:8000 -e APP_ENV=development twiggy-genie-backend:ci
+          for i in $(seq 1 20); do
+            curl -fsS http://localhost:8000/health && exit 0
+            sleep 1
+          done
+          docker logs api
+          exit 1

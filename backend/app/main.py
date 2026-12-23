@@ -1,0 +1,98 @@
+"""FastAPI application factory.
+
+`create_app()` is the only place the application is assembled. Tests call it with explicit
+settings; `uvicorn app.main:app` uses the module-level instance built from the environment.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.api.middleware import RequestContextMiddleware
+from app.api.routes import routers
+from app.core.config import Settings, get_settings
+from app.core.exceptions import register_exception_handlers
+from app.core.logging import configure_logging
+from app.db.session import create_engine, create_session_factory
+
+logger = logging.getLogger(__name__)
+
+DESCRIPTION = (
+    "Commerce backend for Twiggy Genie: order food from any AI assistant over MCP. "
+    "Phase 2 foundation: operational endpoints only."
+)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        configure_logging(settings.log_level, settings.secret_values())
+        engine = create_engine(settings)  # lazy: does not connect
+        app.state.engine = engine
+        app.state.session_factory = create_session_factory(engine)
+        logger.info(
+            "application started",
+            extra={
+                "app": settings.app_name,
+                "version": __version__,
+                "environment": settings.app_env,
+                "docs_enabled": settings.docs_enabled,
+            },
+        )
+        try:
+            yield
+        finally:
+            await engine.dispose()
+            logger.info("application stopped")
+
+    app = FastAPI(
+        title=settings.app_name,
+        version=__version__,
+        description=DESCRIPTION,
+        debug=settings.debug,
+        lifespan=lifespan,
+        docs_url="/docs" if settings.docs_enabled else None,
+        openapi_url="/openapi.json" if settings.docs_enabled else None,
+        redoc_url=None,
+    )
+    app.state.settings = settings
+
+    register_exception_handlers(app)
+    # Middleware order: the last one added is the outermost. CORS must wrap the request
+    # context layer so that its error responses also carry CORS headers.
+    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_origin_regex=settings.cors_origin_regex,
+        allow_credentials=False,  # bearer tokens travel in headers, not cookies
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
+        max_age=600,
+    )
+
+    for router in routers:
+        app.include_router(router)
+    return app
+
+
+def __getattr__(name: str) -> FastAPI:
+    """Lazily build the module-level `app` that `uvicorn app.main:app` imports.
+
+    Building at import time would read the environment as a side effect of merely importing
+    this module (e.g. during test collection). PEP 562 defers it to first access.
+    """
+    if name == "app":
+        instance = create_app()
+        globals()["app"] = instance
+        return instance
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

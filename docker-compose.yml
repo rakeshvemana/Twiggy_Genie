@@ -1,0 +1,81 @@
+# Local development stack: PostgreSQL + backend (hot reload) + frontend (Vite dev server).
+#
+#   cp .env.example .env        # optional: compose has working local defaults
+#   docker compose up --build
+#
+# URLs from your Mac (host machine):      frontend  http://localhost:5173
+#                                         backend   http://localhost:8000  (docs: /docs)
+#                                         postgres  127.0.0.1:5432  (bound to localhost only)
+# URLs between containers (Docker network): backend -> database is  db:5432  (NOT localhost:5432)
+#
+# The browser, not the frontend container, calls the API, so VITE_API_BASE_URL must be a URL
+# your *browser* can reach (http://localhost:8000), never http://backend:8000.
+
+name: twiggy-genie
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-twiggy}
+      POSTGRES_USER: ${POSTGRES_USER:-twiggy}
+      # Local-only default. Change it in .env if the port is ever exposed beyond 127.0.0.1.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-twiggy_local_dev}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - twiggy_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+      target: dev
+    restart: unless-stopped
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # `db` is the Compose service name, resolved by Docker's internal DNS.
+      # Special characters in POSTGRES_PASSWORD must be URL-encoded here.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:-twiggy_local_dev}@db:5432/${POSTGRES_DB:-twiggy}
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - /app/.venv   # keep the host's macOS virtualenv out of the container
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      VITE_DEV_POLLING: "true"   # bind mounts on Docker Desktop for Mac do not emit file events
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules   # use the image's Linux node_modules, not the host's
+    depends_on:
+      backend:
+        condition: service_started
+
+volumes:
+  twiggy_pgdata:

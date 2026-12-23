@@ -1,0 +1,52 @@
+# ---- secrets and local configuration (the *.example templates ARE tracked)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+secrets/
+
+# ---- Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# ---- Node / frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+.vite/
+npm-debug.log*
+
+# ---- local data
+*.db
+*.sqlite
+*.sqlite3
+pgdata/
+*.log
+logs/
+tmp/
+
+# ---- IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# ---- Official hackathon dataset
+# The organizers' README grants no redistribution licence, so it is NOT tracked until that is
+# confirmed (see README "Dataset and licensing"). It stays on disk; scripts read it from here.
+/twiggy_genie_v1/
+/*.zip
