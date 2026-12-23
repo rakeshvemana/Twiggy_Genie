@@ -179,3 +179,18 @@ async def test_schedule_mode_follows_opening_hours(migrated_database: str) -> No
         shop.clock.advance(hours=10)  # 23:00, closing time
         assert await found(user) == {}
         assert await user.refused("POST", "/cart/preview") == "restaurant_closed"
+
+
+async def test_search_says_when_only_the_restaurant_matches_the_name(shop: Shop) -> None:
+    user = await shop.user()
+    by_dish = await user.ok("GET", "/restaurants?query=noodles")
+    by_name = await user.ok("GET", "/restaurants?query=wok")
+    assert "No available dish is named" not in by_dish["message"]
+    assert "No available dish is named 'wok'" in by_name["message"]
+
+
+async def test_an_empty_search_never_invites_loosening_the_users_limits(shop: Shop) -> None:
+    result = await (await shop.user()).ok("GET", "/restaurants?query=spicy&max_price=300")
+    assert result["restaurants"] == []
+    assert "do not loosen a limit" in result["message"]
+    assert "without a query and with the same filters" in result["message"]
