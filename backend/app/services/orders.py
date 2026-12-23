@@ -164,6 +164,16 @@ class OrderService:
             approved = await _approvals(session, preview_id)
             return ApprovalResponse(preview_id=preview_id, approved=sorted(approved))
 
+    async def approved(self, user_id: uuid.UUID, preview_id: uuid.UUID) -> set[ApprovalKind]:
+        """What this user has approved so far for one preview."""
+        async with self._context.sessions() as session:
+            kinds = await session.scalars(
+                select(Approval.kind).where(
+                    Approval.preview_id == preview_id, Approval.user_id == user_id
+                )
+            )
+            return {ApprovalKind(kind) for kind in kinds}
+
     def _check_live(self, preview: OrderPreview) -> None:
         if preview.consumed_at is not None:
             raise ConflictError(

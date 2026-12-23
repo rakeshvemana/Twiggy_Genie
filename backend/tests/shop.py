@@ -116,7 +116,9 @@ class Shop:
 
 
 @asynccontextmanager
-async def open_shop(database_url: str, **settings: Any) -> AsyncIterator[Shop]:
+async def open_shop(
+    database_url: str, *, model: Any = None, **settings: Any
+) -> AsyncIterator[Shop]:
     config = make_settings(database_url=database_url, eval_token_enabled=True, **settings)
     engine = create_engine(config)
     async with engine.begin() as connection:
@@ -124,5 +126,5 @@ async def open_shop(database_url: str, **settings: Any) -> AsyncIterator[Shop]:
         await connection.execute(insert(Dish), DISHES)
     await engine.dispose()
     clock = Clock()
-    async with running_app(config, clock=clock) as (client, app):
+    async with running_app(config, clock=clock, model=model) as (client, app):
         yield Shop(client, app.state.services, clock, app)

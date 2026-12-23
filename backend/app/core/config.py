@@ -85,10 +85,12 @@ class Settings(BaseSettings):
     # Across all callers. A safety valve against abuse, far above what an evaluation needs.
     eval_tokens_per_hour: int = Field(default=1000, ge=1)
 
-    # -- LLM (reserved for Phase 13; never required at startup) ------------------------
+    # -- Genie (used; without a key everything except the chat works) ------------------
     llm_provider: Literal["gemini"] = "gemini"
-    llm_model: str | None = None
+    # Any Gemini model with tool calling. The default has the most generous free quota.
+    llm_model: str = "gemini-3.5-flash-lite"
     gemini_api_key: SecretStr | None = None
+    genie_turns_per_hour: int = Field(default=60, ge=1)  # per user; protects the model quota
 
     # -- commerce policy (used) ---------------------------------------------------------
     delivery_speed_kmh: float = Field(default=20.0, gt=0, le=120)
@@ -142,10 +144,16 @@ class Settings(BaseSettings):
             )
         return secret
 
-    @field_validator("llm_model")
+    @field_validator("llm_model", mode="before")
     @classmethod
-    def _blank_model_is_unset(cls, model: str | None) -> str | None:
-        return model.strip() or None if model else None
+    def _blank_model_is_default(cls, model: Any) -> Any:
+        blank = isinstance(model, str) and not model.strip()
+        return cls.model_fields["llm_model"].default if blank else model
+
+    @field_validator("gemini_api_key")
+    @classmethod
+    def _blank_key_is_unset(cls, key: SecretStr | None) -> SecretStr | None:
+        return key if key is not None and key.get_secret_value().strip() else None
 
     @model_validator(mode="after")
     def _production_rules(self) -> Settings:

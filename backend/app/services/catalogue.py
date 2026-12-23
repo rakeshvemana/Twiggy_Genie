@@ -93,16 +93,34 @@ class CatalogueService:
                     )
                 )
         results.sort(key=lambda found: (-found.rating, found.distance_km, found.id))
+        message = (
+            "Only open restaurants and dishes that fit the user's diet and allergens are shown."
+        )
+        if not results:
+            message = (
+                f"Nothing in {profile.city} matches these filters and the user's diet and "
+                "allergens. Do not invent a dish, and do not loosen a limit the user gave without "
+                "asking them."
+            )
+            if filters.query:
+                message += (
+                    " The query must be a name: if it was a description such as 'spicy', search "
+                    "again without a query and with the same filters."
+                )
+        elif filters.query and not any(
+            matches_text(filters.query, dish.name)
+            for found in results
+            for dish in found.matching_dishes
+        ):
+            message += (
+                f" No available dish is named '{filters.query}': these restaurants match by their "
+                "name or cuisine only. If the user wanted that dish, tell them and offer a choice."
+            )
         return SearchResponse(
             city=profile.city,
             total_restaurants=len(results),
             restaurants=results[: filters.limit],
-            message=(
-                "Only open restaurants and dishes that fit the user's diet and allergens are shown."
-                if results
-                else f"Nothing in {profile.city} matches these filters and the user's diet and "
-                "allergens. Relax a filter or suggest something else; do not invent a dish."
-            ),
+            message=message,
         )
 
     async def menu(self, user_id: uuid.UUID, restaurant_id: str) -> MenuResponse:

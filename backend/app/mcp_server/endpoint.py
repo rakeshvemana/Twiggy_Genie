@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
+from mcp.server.mcpserver import MCPServer
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
 from starlette.routing import Route
@@ -25,20 +28,26 @@ class McpEndpoint:
     """
 
     def __init__(self, settings: Settings) -> None:
-        server = build_server()
+        self._settings = settings
+        self._external = self._serve(build_server())
+        self._genie = self._serve(build_server(for_genie=True))
+
+    def _serve(self, server: MCPServer) -> StreamableHTTPSessionManager:
         server.streamable_http_app(
             stateless_http=True,
             json_response=True,
             # Browsers may call only from our own origins. The Host header is not checked: the
             # public hostname belongs to the hosting platform, and every request needs a token.
             transport_security=TransportSecuritySettings(
-                allowed_origins=settings.cors_origins, validate_host=False
+                allowed_origins=self._settings.cors_origins, validate_host=False
             ),
         )
-        self._sessions = server.session_manager
+        return server.session_manager
 
-    def run(self) -> AbstractAsyncContextManager[None]:
-        return self._sessions.run()
+    @asynccontextmanager
+    async def run(self) -> AsyncIterator[None]:
+        async with self._external.run(), self._genie.run():
+            yield
 
     def routes(self) -> list[Route]:
         """Both spellings, because some clients do not follow redirects on POST."""
@@ -54,8 +63,10 @@ class McpEndpoint:
         try:
             if scheme.lower() != "bearer" or not token:
                 raise UnauthorizedError("Send an access token: Authorization: Bearer <token>")
-            request.state.identity = await services.accounts.authenticate(token.strip())
+            identity = await services.accounts.authenticate(token.strip())
         except AppError as error:
             await app_error_response(error)(scope, receive, send)
             return
-        await self._sessions.handle_request(scope, receive, send)
+        request.state.identity = identity
+        server = self._genie if identity.is_agent else self._external
+        await server.handle_request(scope, receive, send)

@@ -1,4 +1,4 @@
-# Render Blueprint for the Twiggy Genie backend (FastAPI + future MCP server).
+# Render Blueprint for the Twiggy Genie backend (FastAPI + MCP server and Genie agent).
 #
 # STATUS: every field below was checked against Render's published Blueprint spec and validated
 # against Render's JSON schema (https://render.com/schema/render.yaml.json) on 2026-12-23.
@@ -41,7 +41,7 @@ services:
       - key: JWT_ALGORITHM
         value: HS256
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
-        value: "60"
+        value: "720"
       # The organisers' tests create their users through POST /api/eval/token.
       - key: EVAL_TOKEN_ENABLED
         value: "true"
@@ -53,5 +53,7 @@ services:
         value: "300"
       - key: HIGH_VALUE_ORDER_THRESHOLD
         value: "2000"
-      # GEMINI_API_KEY / LLM_MODEL are intentionally absent: added in Phase 13 via the dashboard.
+      # The chat needs it; everything else runs without it. Set LLM_MODEL to change the model.
+      - key: GEMINI_API_KEY
+        sync: false
       # MIGRATION_DATABASE_URL (Neon direct, non-pooled URL) can be added in the dashboard.

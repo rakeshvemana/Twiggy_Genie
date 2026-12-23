@@ -45,7 +45,7 @@ def test_defaults_are_safe_and_match_documented_values() -> None:
 def test_starts_without_any_llm_credentials() -> None:
     s = build()
     assert s.gemini_api_key is None
-    assert s.llm_model is None
+    assert s.llm_model.startswith("gemini-")
 
 
 def test_environment_variables_are_read_and_override(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,7 +1,15 @@
+import { useCallback, useMemo, useState } from 'react'
+import { AuthCard } from './components/AuthCard'
 import { Logo } from './components/Logo'
+import { forgetConversation } from './hooks/useGenie'
 import { loadConfig, type AppConfig } from './lib/config'
+import { readStored, store } from './lib/storage'
 import { LandingPage } from './pages/LandingPage'
+import { OrderingPage } from './pages/OrderingPage'
 import { createApiClient } from './services/api'
+import { createShop } from './services/shop'
+
+const TOKEN_KEY = 'twiggy.token'
 
 type Loaded = { ok: true; config: AppConfig } | { ok: false; error: string }
 
@@ -18,7 +26,19 @@ function tryLoadConfig(): Loaded {
 const loaded = tryLoadConfig()
 const client = loaded.ok ? createApiClient(loaded.config.apiBaseUrl) : null
 
+function SignedIn({ baseUrl, token, onLogOut }: { baseUrl: string; token: string; onLogOut: () => void }) {
+  const shop = useMemo(() => createShop({ baseUrl, token, onSignedOut: onLogOut }), [baseUrl, token, onLogOut])
+  return <OrderingPage shop={shop} onLogOut={onLogOut} />
+}
+
 export default function App() {
+  const [token, setToken] = useState(() => readStored(TOKEN_KEY))
+  const logOut = useCallback(() => {
+    store(TOKEN_KEY, null)
+    forgetConversation()
+    setToken(null)
+  }, [])
+
   if (!loaded.ok || !client) {
     return (
       <main className="mx-auto max-w-xl p-8">
@@ -30,5 +50,17 @@ export default function App() {
       </main>
     )
   }
-  return <LandingPage client={client} config={loaded.config} />
+  const { apiBaseUrl } = loaded.config
+  if (token) return <SignedIn baseUrl={apiBaseUrl} token={token} onLogOut={logOut} />
+  return (
+    <LandingPage client={client} config={loaded.config}>
+      <AuthCard
+        baseUrl={apiBaseUrl}
+        onSignedIn={(issued) => {
+          store(TOKEN_KEY, issued)
+          setToken(issued)
+        }}
+      />
+    </LandingPage>
+  )
 }

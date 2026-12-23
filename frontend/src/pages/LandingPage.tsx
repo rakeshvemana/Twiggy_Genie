@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Logo } from '../components/Logo'
 import { StatusCard, type Tone } from '../components/StatusCard'
 import { useBackendStatus } from '../hooks/useBackendStatus'
@@ -7,13 +8,15 @@ import type { ApiClient } from '../services/api'
 interface LandingPageProps {
   client: ApiClient
   config: AppConfig
+  /** The signup and login form. */
+  children?: ReactNode
 }
 
 function ErrorText({ message }: { message: string }) {
   return <p>{message}. Check that the backend is running and that CORS allows this origin.</p>
 }
 
-export function LandingPage({ client, config }: LandingPageProps) {
+export function LandingPage({ client, config, children }: LandingPageProps) {
   const { health, ready, info, loading, refresh } = useBackendStatus(client)
 
   const backendTone: Tone = health.kind === 'loading' ? 'loading' : health.kind === 'ok' ? 'ok' : 'error'
@@ -36,21 +39,21 @@ export function LandingPage({ client, config }: LandingPageProps) {
       </a>
       <header className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5 sm:px-8">
         <Logo />
-        <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-medium text-orange-900">
-          Phase 2 · foundation
-        </span>
       </header>
 
       <main id="main" className="mx-auto max-w-5xl px-5 pb-16 sm:px-8">
-        <section className="py-10 sm:py-16">
-          <h1 className="max-w-2xl text-4xl font-bold tracking-tight text-stone-900 sm:text-5xl">
-            Order food from <span className="text-orange-700">any AI assistant</span>.
-          </h1>
-          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-stone-600">
-            Twiggy Genie turns a sentence like “something spicy under ₹300, vegetarian, no peanuts” into a safe,
-            confirmed order, through our own assistant or any MCP-compatible one. Dietary rules, allergens and
-            budgets are enforced by the backend, never left to a language model.
-          </p>
+        <section className="grid items-start gap-10 py-10 sm:py-14 lg:grid-cols-[1fr_26rem]">
+          <div>
+            <h1 className="max-w-2xl text-4xl font-bold tracking-tight text-stone-900 sm:text-5xl">
+              Order food from <span className="text-orange-700">any AI assistant</span>.
+            </h1>
+            <p className="mt-5 max-w-2xl text-lg leading-relaxed text-stone-600">
+              Twiggy Genie turns a sentence like “something spicy under ₹300, vegetarian, no peanuts” into a safe,
+              confirmed order, through our own assistant or any MCP-compatible one. Dietary rules, allergens and
+              budgets are enforced by the backend, never left to a language model.
+            </p>
+          </div>
+          {children}
         </section>
 
         <section aria-labelledby="status-heading">
@@ -126,7 +129,7 @@ export function LandingPage({ client, config }: LandingPageProps) {
       </main>
 
       <footer className="border-t border-stone-200 py-6 text-center text-xs text-stone-500">
-        Hackathon build · chat, cart and order tracking arrive in later phases.
+        A demo with synthetic restaurants. No real food is ordered and nothing is charged.
       </footer>
     </div>
   )

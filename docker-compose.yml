@@ -48,6 +48,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}   # empty = a random secret, so tokens end when the server restarts
       EVAL_TOKEN_ENABLED: ${EVAL_TOKEN_ENABLED:-true}
       SIMULATOR_SPEED: ${SIMULATOR_SPEED:-1}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}   # empty = everything but the chat works
+      LLM_MODEL: ${LLM_MODEL:-}
     ports:
       - "8000:8000"
     volumes:
