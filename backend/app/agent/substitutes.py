@@ -20,9 +20,9 @@ NOT_WHAT_THEY_ASKED = (
 _VAGUE = frozenset(
     re.findall(
         r"\w+",
-        """a an any the some something for with and of or under in my me i to order get want food meal
-        dish lunch dinner breakfast snack brunch light heavy quick fast cheap spicy mild hot healthy
-        tasty good best nice veg vegetarian nonveg jain vegan""",
+        """a an any the some something for with and of or under in my me i to order get want food
+        meal dish lunch dinner breakfast snack brunch light heavy quick fast cheap spicy mild hot
+        healthy tasty good best nice veg vegetarian nonveg jain vegan""",
     )
 )
 
