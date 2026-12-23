@@ -12,9 +12,11 @@ import uuid
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from langchain_core.exceptions import ModelRateLimitError
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
@@ -336,6 +338,41 @@ async def test_failures_are_explained_and_the_chat_recovers(chat: Chat) -> None:
     limited = await chat.say("hi", RuntimeError("429 RESOURCE_EXHAUSTED"))
     assert limited.of("error")[0]["code"] == "model_busy"
     assert (await chat.say("hi", "Hello!")).text.strip() == "Hello!"
+
+
+async def test_a_per_minute_limit_is_waited_out_but_a_daily_one_is_not(
+    chat: Chat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waited.append(seconds)
+
+    monkeypatch.setattr("app.agent.graph.asyncio", SimpleNamespace(sleep=sleep))
+    minute = ModelRateLimitError("429 RESOURCE_EXHAUSTED RequestsPerMinute. Please retry in 36.4s.")
+    day = ModelRateLimitError("429 RESOURCE_EXHAUSTED RequestsPerDay. Please retry in 20s.")
+
+    turn = await chat.say("cart?", use(("view_cart", {})), minute, "It is empty.")
+    assert "It is empty." in turn.text
+    assert waited == [37.4]
+    assert turn.trace[-1] == "Waited for the AI limit"
+    assert not turn.of("error")
+
+    assert (await chat.say("hi", day)).of("error")[0]["code"] == "model_busy"
+    assert (await chat.say("hi", minute, minute, minute)).of("error")[0]["code"] == "model_busy"
+    assert len(waited) == 3
+
+
+async def test_the_old_cart_is_kept_until_the_user_agrees_to_replace_it(chat: Chat) -> None:
+    await chat.say("noodles", use(("add_to_cart", {"dish_id": "D0001"})), "Added.")
+    remove = use(("remove_from_cart", {"dish_id": "D0001"}))
+    other = use(("add_to_cart", {"dish_id": "D0005"}))
+    asked = await chat.say("biryani", other, remove, "Shall I replace the noodles?")
+    assert not any("Removed" in line for line in asked.trace)
+    assert "ask the user" in chat.model.seen[-1][-1].text
+
+    replaced = await chat.say("yes, replace them", remove, other, "Done.")
+    assert replaced.trace[-1] == "Cart now has 1 x Chicken Biryani"
 
 
 async def test_every_tool_call_has_an_answer_after_a_crash(

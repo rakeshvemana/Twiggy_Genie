@@ -28,8 +28,8 @@ and a reproducible evaluation of the 40 official sample intents.
 | 10 | Orders and the delivery simulator | Done |
 | 11 | MCP server at `/mcp` | Done: see [Connect an AI assistant](#connect-an-ai-assistant-mcp) |
 | 12 | MCP tests with real clients | Done |
-| 13 | Genie agent (LangGraph) | Built, tested with a scripted model: see [Chat with Genie](#chat-with-genie) |
-| 14 | Multi-turn chat and approvals | Built, tested with a scripted model |
+| 13 | Genie agent (LangGraph) | Done, checked with real Gemini: see [Chat with Genie](#chat-with-genie) |
+| 14 | Multi-turn chat and approvals | Done, checked with real Gemini |
 | 15 | Web app: signup, profile, chat, cart, live orders | Done |
 | 16-19 | Evals, bonus features, deploy, security review | Not started |
 
@@ -44,9 +44,10 @@ Verified on 2026-12-23: backend tests and Ruff on Python 3.12 with PostgreSQL 17
 all 3,000 official dishes and simultaneous orders; an evaluation user searching, previewing and
 ordering against the official catalogue on a running server, over REST and over MCP; frontend lint, typecheck, tests and build;
 `docker compose up` with a database outage and a persistence check; the production image on
-`PORT=10000` as a non-root user. Also a complete order in a real browser, with a scripted stand-in
-for the language model. **Not yet verified:** Genie with a real Gemini model, because no key was
-available, and any cloud deployment.
+`PORT=10000` as a non-root user. Also Genie with the real `gemini-3.5-flash-lite`: a complete order in a
+browser, follow-up changes, vague and Hinglish requests, missing dishes and restaurants, an allergy
+conflict, and attempts to skip approval. The automated tests use a scripted model. **Not yet
+verified:** any cloud deployment.
 
 ## Technology
 
@@ -268,7 +269,9 @@ carries `X-Request-ID`.
 ## Chat with Genie
 
 1. Create a key at https://aistudio.google.com/apikey and put it in `.env` as `GEMINI_API_KEY=...`. Free
-   keys have low daily limits, and they differ per model: set `LLM_MODEL` if you run into one.
+   keys have low limits that differ per model (set by `LLM_MODEL`). On 2026-12-23 the default model
+   allowed 15 requests a minute, about three orders. Genie waits out that limit and then continues; a
+   daily limit ends the turn with a message.
 2. Start the stack, load the catalogue, open http://localhost:5173 and create an account.
 3. Try "something spicy under 300 that arrives in 30 minutes", then "make it two", then "yes". Set
    `SIMULATOR_SPEED=60` to watch a delivery in under a minute.

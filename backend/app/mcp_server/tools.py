@@ -82,7 +82,11 @@ def _call(ctx: Context) -> Iterator[_Call]:
 async def search_restaurants(
     ctx: Context,
     query: Annotated[
-        Term | None, Field(description="Dish, cuisine or restaurant name, such as 'biryani'")
+        Term | None,
+        Field(
+            description="Only a dish, cuisine or restaurant name, such as 'biryani'. Never a "
+            "description such as 'spicy' or 'cheap': use the filters for those"
+        ),
     ] = None,
     cuisine: Term | None = None,
     veg_only: Annotated[bool, Field(description="Only vegetarian dishes")] = False,

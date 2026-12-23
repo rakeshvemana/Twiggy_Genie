@@ -13,12 +13,16 @@ The model never sees a confirmation id and has no tool that places an order.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import re
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, TypedDict
 from zoneinfo import ZoneInfo
 
+from langchain_core.exceptions import ModelRateLimitError
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
@@ -29,6 +33,7 @@ from langchain_core.messages import (
     ToolMessage,
     message_chunk_to_message,
 )
+from langchain_core.runnables import Runnable
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -40,12 +45,20 @@ from app.agent.tools import GenieTools, ToolOutcome
 
 MAX_TOOL_ROUNDS = 8
 HISTORY_TURNS = 12
+RATE_LIMIT_WAITS = 2
+LONGEST_WAIT_SECONDS = 60.0
 CART_TOOLS = frozenset({"add_to_cart", "update_cart_item", "remove_from_cart", "set_order_budget"})
 _INDIA = ZoneInfo("Asia/Kolkata")
+_RETRY_AFTER = re.compile(r"retry in (\d+(?:\.\d+)?)s", re.IGNORECASE)
 
 SHOW_PREVIEW = "Here is your order. Shall I place it?"
 SHOW_NEW_PREVIEW = "The earlier preview is no longer valid, so here is the order as it stands now."
 DISMISSED = "No problem, nothing was ordered. Your cart is still here if you want to change it."
+CART_CONFLICT = "different_restaurant"
+ASK_FIRST = (
+    "Not removed. The cart has dishes from another restaurant: ask the user whether to replace "
+    "them, and wait for their answer."
+)
 NO_ANSWER = "Sorry, I could not work that out. Could you say it another way?"
 
 
@@ -87,7 +100,8 @@ async def think(state: State, runtime: Genie) -> dict[str, Any]:
         context.tools.specs, **({"tool_choice": "none"} if exhausted else {})
     )
     reply: BaseMessageChunk | None = None
-    async for chunk in model.astream([SystemMessage(context.prompt), *_window(messages)]):
+    prompt = [SystemMessage(context.prompt), *_window(messages)]
+    async for chunk in _stream(runtime, model, prompt):
         if chunk.text:
             runtime.stream_writer({"type": "text", "text": chunk.text})
         reply = chunk if reply is None else reply + chunk
@@ -113,14 +127,19 @@ async def act(state: State, runtime: Genie) -> dict[str, Any]:
     pending = state.get("pending")
     replies: list[AnyMessage] = []
     previewed = False
+    must_ask = _cart_conflict(state["messages"])
     for call in request.tool_calls if isinstance(request, AIMessage) else []:
         name, arguments = call["name"], call["args"]
         if previewed or name not in runtime.context.tools.names:
             text = "Skipped: the user is deciding." if previewed else "There is no such tool."
             replies.append(ToolMessage(text, tool_call_id=call["id"], name=name))
             continue
+        if must_ask and name == "remove_from_cart":  # the user must agree to lose the old cart
+            replies.append(ToolMessage(ASK_FIRST, tool_call_id=call["id"], name=name))
+            continue
         outcome, note = await _use(runtime, name, arguments)
         text = outcome.text
+        must_ask = must_ask or outcome.error_code == CART_CONFLICT
         if outcome.ok and name in CART_TOOLS:
             pending = None  # the backend ended the preview as well
         if outcome.ok and name == "preview_order":
@@ -207,6 +226,38 @@ def build_graph(checkpointer: BaseCheckpointSaver[Any]) -> CompiledStateGraph[An
 
 
 # ---------------------------------------------------------------------- helpers
+async def _stream(
+    runtime: Genie, model: Runnable[Any, AIMessage], prompt: Sequence[AnyMessage]
+) -> AsyncIterator[Any]:
+    """The model's reply. Waits out a per-minute limit, which would otherwise lose the turn."""
+    for waits_left in reversed(range(RATE_LIMIT_WAITS + 1)):
+        started = False
+        try:
+            async for chunk in model.astream(prompt):
+                started = True
+                yield chunk
+            return
+        except ModelRateLimitError as error:
+            seconds = _wait_for(error)
+            if started or seconds is None or not waits_left:
+                raise
+        label = f"Many requests right now, continuing in about {round(seconds)} seconds"
+        runtime.stream_writer({"type": "tool", "label": label, "state": "running"})
+        await asyncio.sleep(seconds)
+        done = {"type": "tool", "label": "Waited for the AI limit", "state": "done"}
+        runtime.stream_writer(done)
+
+
+def _wait_for(error: ModelRateLimitError) -> float | None:
+    """How long to wait, or None when waiting is pointless, as with a daily limit."""
+    text = str(error)
+    found = _RETRY_AFTER.search(text)
+    if found is None or "PerDay" in text:
+        return None
+    seconds = float(found[1]) + 1
+    return seconds if seconds <= LONGEST_WAIT_SECONDS else None
+
+
 async def _use(
     runtime: Genie, name: str, arguments: dict[str, Any]
 ) -> tuple[ToolOutcome, dict[str, Any]]:
@@ -242,6 +293,17 @@ def _tool_rounds(messages: list[AnyMessage]) -> int:
             break
         rounds += isinstance(message, AIMessage) and bool(message.tool_calls)
     return rounds
+
+
+def _cart_conflict(messages: list[AnyMessage]) -> bool:
+    """Whether a dish from a second restaurant was refused since the user last spoke."""
+    for message in reversed(messages):
+        if isinstance(message, HumanMessage):
+            break
+        refused = isinstance(message, ToolMessage) and message.status == "error"
+        if refused and f"[{CART_CONFLICT}]" in message.text:
+            return True
+    return False
 
 
 def _window(messages: list[AnyMessage]) -> list[AnyMessage]:
