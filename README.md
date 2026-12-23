@@ -17,23 +17,22 @@ and a reproducible evaluation of the 40 official sample intents.
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Dataset exploration and validation | Done: [docs/DATASET_ANALYSIS.md](docs/DATASET_ANALYSIS.md) |
-| **2** | **Project initialisation, dev environment, deployment foundation** | **This phase** (see "Verification status") |
-| 3-19 | Schema, ingestion, auth, search, cart, guardrails, orders, MCP, agent, UI, evals, deploy | Not started |
+| 2 | Project initialisation, dev environment, deployment foundation | Done |
+| 3 | Database schema and migration | Done: [ARCHITECTURE.md, section 5](ARCHITECTURE.md#5-data-model-built) |
+| 4 | Dataset ingestion | Done: see [Load the catalogue](#load-the-catalogue) |
+| 5-19 | Auth, search, cart, guardrails, orders, MCP, agent, UI, evals, deploy | Not started |
 
-What exists today: a FastAPI app with `/health`, `/ready`, `/api/v1/info` and Swagger docs; async
-PostgreSQL plumbing and Alembic (no migrations yet); a React landing page that shows live backend
-and database status; Docker, Render, Vercel and CI configuration. **There is no business
-functionality yet**: no auth, no catalogue, no cart, no orders, no MCP tools, no agent.
+What exists today: a FastAPI app with `/health`, `/ready`, `/api/v1/info` and Swagger docs; the full
+PostgreSQL schema with one migration; a repeatable loader for the official catalogue; a React landing
+page that shows live backend and database status; Docker, Render, Vercel and CI configuration.
+**There is no user-facing functionality yet**: no auth, search, cart, orders, MCP tools or agent.
 
-### Verification status of Phase 2 (honest summary)
+### Verification status
 
-Verified on the development Mac (Python 3.14.7, Node 22): backend unit and PostgreSQL integration
-tests, Ruff, frontend lint/typecheck/tests/build, a live backend + frontend in a headless browser,
-and a database-outage drill, all against a **real PostgreSQL 16** run directly (not via Docker).
-
-**Not yet verified**, because the tools are not installed on this machine: **Python 3.12** (the
-supported version), **Docker and Docker Compose** (image builds, `docker compose up`, the named
-volume, PostgreSQL 17). CI builds the images and runs the suite on Python 3.12 on first push.
+Verified on 2026-12-23: backend tests and Ruff on Python 3.12 with PostgreSQL 17, including loading
+all 3,000 official dishes; backend tests on Python 3.14; frontend lint, typecheck, tests and build;
+`docker compose up` with a database outage and a persistence check; the production image on
+`PORT=10000` as a non-root user. **Not yet verified:** any cloud deployment.
 
 ## Technology
 
@@ -165,6 +164,23 @@ and `/ready` returns 503 (by design).
 `scripts/bootstrap_backend.sh` refuses to run without `python3.12`. To try another interpreter at
 your own risk: `PYTHON=python3.14 scripts/bootstrap_backend.sh`.
 
+## Load the catalogue
+
+The dataset is not in this repository (see "Dataset and licensing"). Put the extracted
+`twiggy_genie_v1/` folder in the project root, then, from `backend/` with the virtualenv active:
+
+```bash
+export DATABASE_URL=postgresql://...        # local, or Neon's direct (non-pooled) URL
+alembic upgrade head                        # create the tables
+python -m app.ingestion --check             # validate the files only, no database
+python -m app.ingestion                     # 120 restaurants, 3000 dishes
+```
+
+The loader refuses files that do not match `reports/dataset_checksums.sha256`, rejects unknown
+allergens and any other invalid value, and writes in a single transaction, so a failure changes
+nothing. Running it again is safe: it reports inserted, updated and unchanged rows. It reads the
+tables back and compares every row with the source before committing.
+
 ## Configuration
 
 Settings are validated at startup by `backend/app/core/config.py` (a bad value fails fast with a
@@ -218,6 +234,8 @@ cd backend && source .venv/bin/activate
 ruff check . && ruff format --check .
 pytest                                          # integration tests SKIP (loudly) without TEST_DATABASE_URL
 TEST_DATABASE_URL=postgresql://user:pw@localhost:5432/testdb REQUIRE_POSTGRES=1 pytest   # must run, never skip
+# The role needs CREATEDB: schema tests run in temporary databases that are dropped afterwards.
+# Add REQUIRE_OFFICIAL_DATASET=1 to require the test that loads the official dataset.
 
 # Frontend
 cd frontend
@@ -317,9 +335,7 @@ deployed image does not need the files. Phase 1's derived analysis (reports, doc
 
 ## Known limitations
 
-- Python 3.12, Docker and the Docker image builds are unverified locally (see above).
-- Lock files were resolved on Python 3.14; regenerate on 3.12.
+- Lock files were resolved on Python 3.14; the same pins install and pass the tests on 3.12.
 - Uvicorn's own startup lines are plain text; application logs are JSON.
-- `alembic upgrade head` with no migrations still creates Alembic's `alembic_version` bookkeeping table.
 - `/ready` creates a pooled connection on first use; the first call after a cold Neon wake-up is slower.
 - Render free tier sleeps; see above.

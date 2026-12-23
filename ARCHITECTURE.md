@@ -1,6 +1,6 @@
 # Architecture
 
-Legend: **[built]** exists and is tested in Phase 2; **[planned]** is a decided design for a later
+Legend: **[built]** exists and is tested; **[planned]** is a decided design for a later
 phase. Nothing marked planned is implemented yet.
 
 ## 1. Style: a modular monolith
@@ -18,7 +18,7 @@ flowchart TB
   SVC["services/ commerce service layer [planned P5+]"]
   GR["guardrails/ deterministic policy [planned P8]"]
   REPO["repositories/ queries [planned P4+]"]
-  MODELS["models/ + db/ ORM, engine, sessions [db built; models P3]"]
+  MODELS["models/ + db/ ORM, engine, sessions [built]"]
   CORE["core/ config, logging, errors [built]"]
   API --> SVC
   MCP --> SVC
@@ -51,7 +51,9 @@ Dependency rules (enforced by review; an import-linter check can be added later)
 | `app/db/` | URL normalisation + TLS defaults, async engine/session, health check, declarative base with naming convention | built |
 | `app/api/` | routes, request-context middleware, dependencies | built (system routes) |
 | `app/schemas/` | Pydantic request/response models | built (system schemas) |
-| `app/models/`, `repositories/`, `services/`, `guardrails/`, `mcp_server/`, `agent/` | documented placeholders with their contract in each `__init__` docstring | planned |
+| `app/models/` | ORM models and the constraints in section 5 | built |
+| `app/ingestion/` | validates the official dataset and loads it; the only writer of catalogue tables | built |
+| `repositories/`, `services/`, `guardrails/`, `mcp_server/`, `agent/` | documented placeholders with their contract in each `__init__` docstring | planned |
 
 ## 3. REST API responsibilities [built: operational endpoints]
 
@@ -106,7 +108,40 @@ anywhere, so MCP handlers and SSE streams never block the event loop.
   cart and confirmation rows, single-use confirmation consumption in the same transaction as order
   creation, and unique idempotency keys.
 
-## 5. Authentication and trust boundaries [planned P5, P11, P14]
+## 5. Data model [built]
+
+```mermaid
+erDiagram
+  restaurants ||--o{ dishes : offers
+  users ||--|| profiles : has
+  users ||--o{ carts : owns
+  carts ||--o{ cart_items : contains
+  dishes ||--o{ cart_items : "added as"
+  carts ||--o{ order_previews : "shown as"
+  order_previews ||--o{ approvals : "approved by"
+  order_previews ||--o| orders : becomes
+  orders ||--|{ order_items : snapshots
+  orders ||--|{ order_events : logs
+```
+
+PostgreSQL enforces these itself, so a bug in a service or a manipulated agent cannot break them:
+
+| Guarantee | Mechanism |
+|---|---|
+| A cart never mixes restaurants | `cart_items` has composite foreign keys to both the cart's and the dish's restaurant |
+| Previews, approvals and orders never cross users | composite foreign keys that include `user_id` |
+| A cart, and a preview, can be ordered at most once | unique constraints on `orders` |
+| One active cart per user | partial unique index |
+| Unknown or NULL allergen labels cannot be stored | CHECK on `text[]` for dishes and profiles |
+| Jain-friendly dishes are vegetarian | CHECK |
+
+Other choices: cart items hold no price (totals always come from `dishes`), while `order_items` keeps a
+snapshot. Only the SHA-256 of a confirmation id is stored. `carts.order_budget` (this order) is
+separate from `profiles.default_budget`. Money is whole rupees, as in the dataset. `dataset_imports`
+records the file checksums of every load. How the high-value confirmation maps onto the MCP
+contract is decided in P9 and may add a migration.
+
+## 6. Authentication and trust boundaries [planned P5, P11, P14]
 
 ```mermaid
 flowchart LR
@@ -133,7 +168,7 @@ prices, allergens, totals and availability always come from the database; every 
 `user_id`; the evaluation-token endpoint creates a fresh isolated non-admin user and cannot reach
 existing users or elevate privileges.
 
-## 6. Deterministic guardrail architecture [planned P8]
+## 7. Deterministic guardrail architecture [planned P8]
 
 `guardrails/` is a set of pure functions (no I/O, no LLM) invoked by services **before** any state
 change, re-run at preview and again at placement:
@@ -150,7 +185,7 @@ change, re-run at preview and again at placement:
 Phase 1 already implemented and unit-tested reference versions of the diet matrix, allergen
 normalisation, opening-hours parsing and Haversine ETA in `scripts/analyze_dataset.py`.
 
-## 7. Approval workflow [planned P9, P14]
+## 8. Approval workflow [planned P9, P14]
 
 ```mermaid
 sequenceDiagram
@@ -177,7 +212,7 @@ organizers' fixed `preview_order` / `place_order` contract will not gain mandato
 budget overrides and the high-value confirmation map onto that contract is deliberately left open
 until P9/P11 (see `docs/DATASET_ANALYSIS.md`, "Unresolved decisions").
 
-## 8. Deployment architecture [config built, not deployed]
+## 9. Deployment architecture [config built, not deployed]
 
 ```mermaid
 flowchart LR
@@ -196,7 +231,7 @@ flowchart LR
 - The service is **stateless**: Render free tier sleeps and has an ephemeral disk, so carts, orders,
   confirmations, conversation state and simulator progress live in PostgreSQL only.
 
-## 9. Security assumptions
+## 10. Security assumptions
 
 1. Catalogue text, user text and model output are untrusted. Excluding `description` from
    agent-facing responses removes one channel; backend enforcement covers the rest.
@@ -209,7 +244,7 @@ flowchart LR
    rate limits, token expiry and an on/off flag (P5). Its deployment configuration will be documented.
 7. Container: non-root, no credentials baked in, `.dockerignore` excludes `.env` and tests.
 
-## 10. Decisions log
+## 11. Decisions log
 
 | # | Decision | Reason |
 |---|---|---|
@@ -225,3 +260,4 @@ flowchart LR
 | D10 | Region `singapore` for Render | Nearest listed region to India; Neon must match. Cannot change after creation |
 | D11 | `plan: free` | No unrequested paid resources; sleep behaviour documented as a risk |
 | D12 | Docs on in the Render Blueprint | Contract only; helps reviewers; one variable to turn off |
+| D13 | Text columns with CHECK constraints, not native enums | Adding a value stays a simple, reversible migration |
