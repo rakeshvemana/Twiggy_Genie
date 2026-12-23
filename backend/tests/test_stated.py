@@ -27,11 +27,35 @@ from app.agent.stated import stated_limits, with_limits
         ("no paneer, something else", "nonveg", []),
         ("one veg and one chicken biryani", "nonveg", []),
         ("I want prawn curry", "nonveg", []),
+        ("something spicy, veg only", "veg", []),
+        ("only veg food please", "veg", []),
+        ("I only eat vegetarian", "veg", []),
+        ("pure veg thali", "veg", []),
+        ("sirf veg chahiye", "veg", []),
+        ("no non-veg, something light", "veg", []),
+        ("I don't eat non veg", "veg", []),
+        ("I'm eggetarian", "eggetarian", []),
+        ("I am an eggitarian", "eggetarian", []),
+        ("I don't eat meat", "eggetarian", []),
+        ("I'm vegan", "veg", ["dairy", "egg"]),
+        ("vegan dinner, no peanuts", "veg", ["dairy", "egg", "peanut"]),
+        ("non veg only", "nonveg", []),
+        ("only non-veg please", "nonveg", []),
+        ("I'm not vegetarian", "nonveg", []),
+        ("I'm not a vegan", "nonveg", []),
+        ("not only veg, chicken is fine", "nonveg", []),
+        ("not jain", "nonveg", []),
     ],
 )
 def test_limits_in_the_users_words(text: str, diet: str, allergens: list[str]) -> None:
     stated = stated_limits([HumanMessage(text)])
     assert (stated.diet, stated.allergens) == (diet, allergens)
+
+
+def test_the_strictest_diet_of_the_conversation_stays() -> None:
+    words = ["I'm eggetarian", "jain food", "veg only"]
+    diets = [stated_limits([HumanMessage(w) for w in words[:n]]).diet for n in (1, 2, 3)]
+    assert diets == ["eggetarian", "jain", "jain"]
 
 
 def test_limits_last_for_the_conversation_and_include_what_the_model_understood() -> None:

@@ -29,7 +29,7 @@ Ask or act
   closest real option. Never loosen the limit silently.
 - An allergen or diet the user mentions counts like the ones in their account: pass it as
   avoid_allergens (such as ["peanut"]) and stricter_diet, in every search, add_to_cart and
-  preview_order.
+  preview_order. Vegan is stricter_diet "veg" with avoid_allergens ["dairy", "egg"].
 - "Spicy" is min_spice 3. "Mild", "light" or "less spicy" is a lower max_spice than the dish now.
 
 Changing an order

@@ -12,7 +12,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 
 from app.guardrails.food import Stated, UnknownAllergenError, normalize_allergens
-from app.models.enums import Diet
+from app.models.enums import Allergen, Diet
 
 LIMITED_TOOLS = frozenset({"search_restaurants", "add_to_cart", "preview_order"})
 
@@ -33,11 +33,26 @@ _AVOID = re.compile(
 _AVOID_AFTER = re.compile(
     rf"\b({_LIST})[\s-]+(?:free|allergy|allergies|allergic|intoleran\w+|nahi|nahin|mat|ke bina)\b"
 )
+_VEG = r"(?:vegetarian|veg|shakahari)"
+_NON_VEG = r"non[\s-]?veg(?:etarian)?"
+_REFUSES = r"\b(?:no|not|without|avoid|(?:don'?t|do not|never|can'?t|cannot) (?:eat|have|want))\s+"
+_NOT_A_DIET = re.compile(
+    r"\b(?:no|not|non|isn'?t|aren'?t)[\s-]+(?:(?:an?|only|just|pure|strict|strictly)\s+)*"
+    rf"(?:{_VEG}|vegan|jain|egg[ei]?tarian)\b"
+)
+# "A vegetarian dinner" or "one veg biryani" is a wish about one dish, not a diet.
 _VEGETARIAN = re.compile(
     r"\b(?:i'?m|i am|we'?re|we are|main|mai)\s+(?:an?\s+)?(?:pure\s+|strict\s+|strictly\s+)?"
-    r"(?:vegetarian|veg)\b"
+    rf"{_VEG}\b"
+    rf"|\b(?:only|pure|strictly|sirf|shudh)\s+(?:(?:eat|have|want)\s+)?{_VEG}\b"
+    rf"|\b{_VEG}\s+(?:(?:food|dishes|items|options)\s+)?only\b"
 )
+_NO_NON_VEG = re.compile(rf"{_REFUSES}(?:any\s+)?{_NON_VEG}\b")
+_VEGAN = re.compile(r"\bvegan\b")
+_EGGETARIAN = re.compile(rf"\begg[ei]?tarian\b|{_REFUSES}(?:any\s+)?meat\b")
 _JAIN = re.compile(r"\bjain\b")
+_VEGAN_AVOIDS = frozenset({Allergen.DAIRY, Allergen.EGG})
+_STRICTNESS = (Diet.NONVEG, Diet.EGGETARIAN, Diet.VEG, Diet.JAIN)
 
 
 def stated_limits(messages: list[AnyMessage]) -> Stated:
@@ -48,10 +63,9 @@ def stated_limits(messages: list[AnyMessage]) -> Stated:
         if isinstance(message, HumanMessage):
             text = message.text.lower().replace("\u2019", "'")
             allergens |= _allergens(text)
-            if _JAIN.search(text):
-                diet = Diet.JAIN
-            elif diet is not Diet.JAIN and _VEGETARIAN.search(text):
-                diet = Diet.VEG
+            diet = max(diet, _diet(text), key=_STRICTNESS.index)
+            if _VEGAN.search(_NOT_A_DIET.sub(" ", text)):
+                allergens |= _VEGAN_AVOIDS
         elif isinstance(message, AIMessage):
             for call in message.tool_calls:
                 allergens |= _known(call["args"].get("avoid_allergens"))
@@ -72,6 +86,16 @@ def with_limits(name: str, arguments: dict[str, Any], stated: Stated) -> dict[st
     if stated.diet != Diet.NONVEG:
         limited["stricter_diet"] = stated.diet
     return limited
+
+
+def _diet(text: str) -> Diet:
+    no_non_veg = _NO_NON_VEG.search(text)
+    text = _NOT_A_DIET.sub(" ", text)
+    if _JAIN.search(text):
+        return Diet.JAIN
+    if no_non_veg or _VEGAN.search(text) or _VEGETARIAN.search(text):
+        return Diet.VEG
+    return Diet.EGGETARIAN if _EGGETARIAN.search(text) else Diet.NONVEG
 
 
 def _allergens(text: str) -> set[str]:
