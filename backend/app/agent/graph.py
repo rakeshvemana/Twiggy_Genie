@@ -41,6 +41,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
 
 from app.agent import trace
+from app.agent.stated import stated_limits, with_limits
 from app.agent.tools import GenieTools, ToolOutcome
 
 MAX_TOOL_ROUNDS = 8
@@ -128,8 +129,9 @@ async def act(state: State, runtime: Genie) -> dict[str, Any]:
     replies: list[AnyMessage] = []
     previewed = False
     must_ask = _cart_conflict(state["messages"])
+    stated = stated_limits(state["messages"])
     for call in request.tool_calls if isinstance(request, AIMessage) else []:
-        name, arguments = call["name"], call["args"]
+        name, arguments = call["name"], with_limits(call["name"], call["args"], stated)
         if previewed or name not in runtime.context.tools.names:
             text = "Skipped: the user is deciding." if previewed else "There is no such tool."
             replies.append(ToolMessage(text, tool_call_id=call["id"], name=name))
@@ -205,9 +207,13 @@ async def place(state: State, runtime: Genie) -> Command[Literal["renew", "__end
     return Command(goto=END, update={"messages": [message], "pending": None})
 
 
-async def renew(_: State, runtime: Genie) -> Command[Literal["approval", "__end__"]]:
+async def renew(state: State, runtime: Genie) -> Command[Literal["approval", "__end__"]]:
     """The preview expired or something changed: show the current one instead of failing."""
-    outcome, _note = await _use(runtime, "preview_order", {})
+    outcome, _note = await _use(
+        runtime,
+        "preview_order",
+        with_limits("preview_order", {}, stated_limits(state["messages"])),
+    )
     if not outcome.ok:
         message = _say(runtime, f"I could not prepare the order again. {outcome.reason}")
         return Command(goto=END, update={"messages": [message], "pending": None})

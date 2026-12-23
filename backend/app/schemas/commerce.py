@@ -12,9 +12,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.guardrails.food import Stated
 from app.models.commerce import MAX_ITEM_QUANTITY
-from app.models.enums import ApprovalKind, OrderStatus, VegType
-from app.schemas.accounts import Budget
+from app.models.enums import ApprovalKind, Diet, OrderStatus, VegType
+from app.schemas.accounts import AvoidedAllergens, Budget, StatedDiet
 
 DishId = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, max_length=8)]
 RestaurantId = DishId
@@ -24,10 +25,21 @@ Term = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
 
 
 # ---------------------------------------------------------------------- catalogue
-class SearchFilters(BaseModel):
+class StatedLimits(BaseModel):
+    """Food limits for one request. They only add to the user's profile."""
+
+    avoid_allergens: AvoidedAllergens | None = None
+    stricter_diet: StatedDiet | None = None
+
+    @property
+    def stated(self) -> Stated:
+        return Stated(self.stricter_diet or Diet.NONVEG, self.avoid_allergens or [])
+
+
+class SearchFilters(StatedLimits):
     """All filters are optional. Dish filters keep restaurants with at least one match.
 
-    The user's own city, diet and allergens always apply and cannot be changed here.
+    The user's own city, diet and allergens always apply; they can be tightened, never relaxed.
     """
 
     query: Term | None = Field(default=None, description="Dish, cuisine or restaurant name")
@@ -90,7 +102,7 @@ class MenuResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------- cart
-class AddItemRequest(BaseModel):
+class AddItemRequest(StatedLimits):
     dish_id: DishId
     quantity: Quantity = 1
 

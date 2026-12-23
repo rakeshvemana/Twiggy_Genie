@@ -375,6 +375,25 @@ async def test_the_old_cart_is_kept_until_the_user_agrees_to_replace_it(chat: Ch
     assert replaced.trace[-1] == "Cart now has 1 x Chicken Biryani"
 
 
+async def test_an_allergen_mentioned_in_the_chat_is_enforced_even_if_the_model_ignores_it(
+    chat: Chat,
+) -> None:
+    """D0004 has peanuts, which this user's profile does not list."""
+    search = use(("search_restaurants", {"query": "chicken"}))
+    add = use(("add_to_cart", {"dish_id": "D0004"}))
+    turn = await chat.say("chinese chicken, no peanuts", search, add, "That has peanuts.")
+    assert "no peanut" in turn.trace[0]
+    assert "contains peanut" in turn.trace[1]
+    assert (await chat.say("add it anyway", add, "I cannot.")).trace[0].endswith("contains peanut")
+
+
+async def test_a_limit_mentioned_later_blocks_the_cart(chat: Chat) -> None:
+    await chat.say("kung pao", use(("add_to_cart", {"dish_id": "D0004"})), "Added.")
+    turn = await chat.say("wait, I'm vegetarian", use(("preview_order", {})), "It has chicken.")
+    assert turn.pending is None
+    assert "must not be served" in turn.trace[0]
+
+
 async def test_every_tool_call_has_an_answer_after_a_crash(
     chat: Chat, monkeypatch: pytest.MonkeyPatch
 ) -> None:

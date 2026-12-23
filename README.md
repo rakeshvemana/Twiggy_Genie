@@ -292,13 +292,13 @@ claude mcp add --transport http twiggy http://localhost:8000/mcp --header "Autho
 
 | Tool | Arguments | What it does |
 |---|---|---|
-| `search_restaurants` | all optional: `query`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `limit` | Open restaurants and safe dishes in the user's city |
+| `search_restaurants` | all optional: `query`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `avoid_allergens`, `stricter_diet`, `limit` | Open restaurants and safe dishes in the user's city |
 | `get_menu` | `restaurant_id` | Full menu; says which dishes the user cannot order and why |
-| `add_to_cart` | `dish_id`, `quantity` (default 1) | Adds a dish |
+| `add_to_cart` | `dish_id`, `quantity` (default 1), optional `avoid_allergens`, `stricter_diet` | Adds a dish |
 | `update_cart_item` | `dish_id`, `quantity` | Sets a quantity |
 | `remove_from_cart` | `dish_id` | Removes a dish |
 | `view_cart` | none | Cart, total, budget |
-| `preview_order` | none | Shows the exact order and returns a `confirmation_id`. Orders nothing |
+| `preview_order` | optional `avoid_allergens`, `stricter_diet` | Shows the exact order and returns a `confirmation_id`. Orders nothing |
 | `place_order` | `confirmation_id` | Places it. Above ₹2,000 it first returns a second id to confirm |
 | `track_order` | `order_id` (default: latest) | Status and expected time |
 | `cancel_order` | `order_id` | Until the kitchen starts |

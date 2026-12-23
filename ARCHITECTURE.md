@@ -176,7 +176,10 @@ are signed JWTs that hold only a user id, an expiry and whether an agent holds t
 refused by the REST API**, so the Genie agent can never call the approval endpoint.
 
 The MCP server checks the token on every HTTP request and passes the verified identity to the tools.
-No tool accepts a user id, price, total, diet, allergen or budget. It keeps no sessions, so a restarted
+No tool accepts a user id, price, total or budget, and none can replace the user's diet or allergens.
+`avoid_allergens` and `stricter_diet` can only add to them. In Genie, code also reads such limits from
+the user's own words ("no peanuts, I'm vegetarian") and sends them with every search, add and preview
+of that chat (`agent/stated.py`), so the model cannot forget them. The server keeps no sessions, so a restarted
 or sleeping host never breaks a connected assistant. Requests from a browser are accepted only from
 the origins in `CORS_ORIGINS`; the Host header is not checked, because every request needs a token.
 

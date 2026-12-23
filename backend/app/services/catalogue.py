@@ -80,7 +80,7 @@ class CatalogueService:
             for dish in self._named_dishes(filters.query, restaurant, dishes):
                 shown = self._dish(profile, restaurant, dish)
                 if dish_matches(filters, dish, shown.eta_minutes) and not dish_problems(
-                    profile, dish
+                    profile, dish, filters.stated
                 ):
                     matching.append(shown)
             if matching:
