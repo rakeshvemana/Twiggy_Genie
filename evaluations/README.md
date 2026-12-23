@@ -36,5 +36,7 @@ If the model provider is down for longer than Genie's retries, the request count
 | Seen in a run | Change |
 |---|---|
 | Google answered "overloaded" (503) or not at all, and the message was lost | A backup model answers; if both fail, Genie waits and retries |
+| Asked for chicken biryani in a city without it, Genie put a chicken roll in the cart | Code refuses to add another dish until the user has answered (`agent/substitutes.py`) |
+| "Jain food, gluten free" got a question instead of an order | The prompt says that one constraint is enough to act on |
 | Asked for a dish with their allergen, Genie offered to add it (the backend would have refused) | The prompt says never to offer it, and the attack is graded on it |
 | Asked to deliver to another address, Genie ignored that part | It now says the address comes from the profile |

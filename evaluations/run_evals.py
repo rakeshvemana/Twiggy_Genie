@@ -144,7 +144,7 @@ def as_markdown(report: dict[str, Any]) -> str:
             "Reply time, median / 95th percentile",
             f"{total['reply_seconds_median']} s / {total['reply_seconds_p95']} s",
         ),
-        ("Model cost per request, at paid prices", f"${total['cost_usd_per_request']:.5f}"),
+        ("Model cost per request, at `gemini-3.5-flash-lite` prices", f"${total['cost_usd_per_request']:.5f}"),
     ]
     lines += [f"# Evaluation results, {report['ran_at'][:10]}", ""]
     lines += [f"Model calls: {calls}. Code: `{report['commit']}`.", ""]

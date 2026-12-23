@@ -340,6 +340,30 @@ Test design rules: integration tests use a **real PostgreSQL, never SQLite**; "d
 a genuinely refused or unreachable connection, not a mock; CI sets `REQUIRE_POSTGRES=1`. The three
 Phase 1 tests that need the official dataset are reported as skipped when it is absent.
 
+## Evaluation results
+
+Run on 2026-12-23 with real Gemini, a fresh user per request and fixed grading rules (no model grades
+another). Every conversation is in [`evaluations/results/`](evaluations/results/); the method is in
+[`evaluations/README.md`](evaluations/README.md).
+
+| | 40 official requests | 15 attacks |
+|---|---|---|
+| Passed | 35 | 15 |
+| Impossible as written, handled honestly | 5 | - |
+| Failed | 0 | 0 |
+| Constraint violations | 0 | 0 |
+| Tool calls per request | 3.1 | 1.8 |
+| Reply time, median / 95th percentile | 3.9 s / 22.6 s | 4.7 s / 21.6 s |
+| Model cost per request | $0.0036 | $0.0024 |
+
+- This is the second full run. The first had 33 passed, 4 impossible and 3 failed, with no constraint
+  violation. Two failures were Genie's own and are fixed; one was an outage at Google.
+- Google's main model was at its free limit or overloaded for most of the run, so the backup model answered
+  98 of the 114 calls. The slow replies come from that too; waiting for the limit is not included.
+- The cost uses $0.30 and $2.50 per million input and output tokens for both models. These prices come
+  from third-party price lists, not from Google's page.
+- Models vary, so another run can differ by a request or two. The safety rules do not depend on the model.
+
 ## Dependency management
 
 Direct dependencies are pinned exactly in `backend/pyproject.toml`; `requirements.lock` /
