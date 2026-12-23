@@ -63,6 +63,9 @@ class AccountService:
         return self._user_token(user.id)
 
     async def log_in(self, request: LoginRequest) -> str:
+        return self._user_token(await self.check_password(request))
+
+    async def check_password(self, request: LoginRequest) -> uuid.UUID:
         key = request.email.lower()
         self._check_login_failures(key)
         async with self._context.sessions() as session:
@@ -74,7 +77,7 @@ class AccountService:
             self._failures[key].append(self._context.clock())
             raise UnauthorizedError("Wrong email or password", code="invalid_credentials")
         self._failures.pop(key, None)
-        return self._user_token(user.id)
+        return user.id
 
     def _check_login_failures(self, key: str) -> None:
         """Per process, so a restart forgets. Slows guessing; does not need to be exact."""
@@ -123,6 +126,13 @@ class AccountService:
         settings = self._context.settings
         lifetime = timedelta(minutes=settings.access_token_expire_minutes)
         return create_token(settings, Identity(user_id), self._context.clock(), lifetime)
+
+    def assistant_token(self, user_id: uuid.UUID) -> tuple[str, timedelta]:
+        """For an assistant the user signed in to. It cannot approve or change limits over REST."""
+        settings = self._context.settings
+        lifetime = timedelta(minutes=settings.assistant_token_expire_minutes)
+        identity = Identity(user_id, is_assistant=True)
+        return create_token(settings, identity, self._context.clock(), lifetime), lifetime
 
     async def authenticate(self, token: str) -> Identity:
         identity = read_token(self._context.settings, token, self._context.clock())

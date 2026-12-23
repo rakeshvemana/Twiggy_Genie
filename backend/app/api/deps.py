@@ -33,11 +33,11 @@ async def get_user(
     services: ServicesDep,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> Identity:
-    """The REST API is the user's own channel, so agent tokens are refused on all of it."""
+    """The REST API is the user's own channel, so assistants' tokens are refused on all of it."""
     if credentials is None:
         raise UnauthorizedError("Send an access token: Authorization: Bearer <token>")
     identity = await services.accounts.authenticate(credentials.credentials)
-    if identity.is_agent:
+    if identity.is_agent or identity.is_assistant:
         raise ForbiddenError("Agent tokens only work with the MCP server")
     return identity
 

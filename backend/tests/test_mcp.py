@@ -153,15 +153,18 @@ async def test_every_request_needs_a_valid_token(host: Host) -> None:
             response = await http.post(host.url + path, json=body, headers=base | headers)
         return response.status_code, response.headers.get("www-authenticate", "")
 
-    assert await status() == (401, "Bearer")
-    assert await status(Authorization="Bearer nonsense") == (401, "Bearer")
-    assert await status(Authorization=f"Basic {good}") == (401, "Bearer")
+    # The header also tells an assistant where to find the sign-in page.
+    metadata = "http://localhost:8000/.well-known/oauth-protected-resource/mcp"
+    sign_in = f'Bearer resource_metadata="{metadata}"'
+    assert await status() == (401, sign_in)
+    assert await status(Authorization="Bearer nonsense") == (401, sign_in)
+    assert await status(Authorization=f"Basic {good}") == (401, sign_in)
     assert await status(Authorization=f"Bearer {good}") == (200, "")
     assert await status("/", Authorization=f"Bearer {good}") == (200, "")
     foreign = await status(Authorization=f"Bearer {good}", Origin="https://evil.example")
     assert foreign[0] == 403
     host.shop.clock.advance(hours=24)
-    assert await status(Authorization=f"Bearer {good}") == (401, "Bearer")
+    assert await status(Authorization=f"Bearer {good}") == (401, sign_in)
 
 
 async def test_users_are_isolated(host: Host) -> None:

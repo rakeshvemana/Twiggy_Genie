@@ -12,6 +12,17 @@ and a reproducible evaluation of the 40 official sample intents.
 > **The LLM is never the authority for sensitive decisions.** Dietary rules, allergens, prices,
 > totals, availability, ownership and order state are enforced by deterministic backend code.
 
+## Live demo
+
+| What | Address |
+|---|---|
+| Genie web app | https://twiggy-genie-ruddy-omega.vercel.app |
+| MCP server | `https://twiggy-genie-api-ttsk.onrender.com/mcp` |
+| API and Swagger page | https://twiggy-genie-api-ttsk.onrender.com/docs |
+
+The backend runs on a free plan that sleeps after 15 idle minutes, so the first request can take about a
+minute. To use the MCP server, see [Connect an AI assistant](#connect-an-ai-assistant-mcp).
+
 ## Current status
 
 | Phase | Scope | Status |
@@ -33,13 +44,13 @@ and a reproducible evaluation of the 40 official sample intents.
 | 15 | Web app: signup, profile, chat, cart, live orders | Done |
 | 16 | Evaluation on the 40 official requests and 15 attacks | Done: [Evaluation results](#evaluation-results) |
 | 17 | Bonus: voice ordering, suggestions by time of day | Done: see [Chat with Genie](#chat-with-genie) |
-| 18 | Deployment | Prepared, not deployed: see [Deployment plan](#deployment-plan-nothing-is-deployed) |
+| 18 | Deployment | Live: see [Live demo](#live-demo) and [Deployment](#deployment) |
 | 19 | Security review | Done: [ARCHITECTURE.md, section 11](ARCHITECTURE.md#11-security-review) |
 
 What exists today: the complete commerce backend over REST, from signup to a delivered order, with
 every safety rule enforced in the backend; the same features as MCP tools for AI assistants; the Genie
 agent and its web app; the full PostgreSQL schema; a repeatable loader for the official catalogue;
-Docker, Render, Vercel and CI configuration. **Not done yet:** any deployment.
+Docker, Render, Vercel and CI configuration; and a live deployment.
 
 ### Verification status
 
@@ -49,8 +60,9 @@ ordering against the official catalogue on a running server, over REST and over 
 `docker compose up` with a database outage and a persistence check; the production image on
 `PORT=10000` as a non-root user. Also Genie with the real `gemini-3.5-flash-lite`: a complete order in a
 browser, follow-up changes, vague and Hinglish requests, missing dishes and restaurants, an allergy
-conflict, and attempts to skip approval. The automated tests use a scripted model. **Not yet
-verified:** any cloud deployment.
+conflict, and attempts to skip approval. The automated tests use a scripted model. On the live
+deployment: signup in the web app, and a search, preview, order and tracking through the public MCP
+address. **Not yet verified live:** the chat with Gemini.
 
 ## Technology
 
@@ -216,6 +228,8 @@ files (project root, then `backend/`). Template: [.env.example](.env.example).
 | `DATABASE_SSL_MODE` | unset | used | remote hosts get `sslmode=require` automatically |
 | `DB_POOL_*`, `DB_CONNECT_TIMEOUT_SECONDS`, `DB_HEALTH_TIMEOUT_SECONDS` | 5/5/10/1800/10/5 | used | pool and timeout tuning |
 | `JWT_SECRET`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES` | unset / HS256 / 60 | used | secret **required in production**, at least 32 characters; if unset in development, a random one is used and tokens end on restart |
+| `PUBLIC_URL` | http://localhost:8000 | used | this server's own address, which the assistants' sign-in page sends them to. Render provides it as `RENDER_EXTERNAL_URL` |
+| `ASSISTANT_TOKEN_EXPIRE_MINUTES` | 10080 | used | how long an assistant stays connected after the sign-in page: 7 days |
 | `EVAL_TOKEN_ENABLED` | false (Compose: true) | used | must be true while the organisers test |
 | `EVAL_TOKEN_EXPIRE_MINUTES`, `EVAL_TOKENS_PER_HOUR` | 1440 / 1000 | used | the hourly limit covers all callers together |
 | `GEMINI_API_KEY` | unset | used | only the chat needs it; everything else runs without it |
@@ -292,12 +306,33 @@ confirmation. How this is enforced: [ARCHITECTURE.md, sections 8 and 9](ARCHITEC
 
 ## Connect an AI assistant (MCP)
 
-The server speaks Streamable HTTP at `/mcp`. Every request needs `Authorization: Bearer <token>`, with
-a token from signup, login or `POST /api/eval/token`. For example, with Claude Code:
+The server speaks Streamable HTTP at `https://twiggy-genie-api-ttsk.onrender.com/mcp`. There are two
+ways to connect.
+
+**Sign in with Twiggy (OAuth), for ChatGPT and any assistant that asks for a sign-in.** Create an
+account in the web app, add the address above to the assistant as a custom connector or app with OAuth,
+and leave any client id and secret empty. The assistant opens a Twiggy page where you sign in and allow
+it. It stays connected for 7 days, and it cannot approve Genie's orders or change your profile.
+Whether an assistant accepts custom MCP servers that can place orders depends on its plan.
+
+**A pasted token, for Claude and developer tools.** Every request carries `Authorization: Bearer
+<token>`, with a token from signup, login or `POST /api/eval/token`. This creates a test user and prints
+its token, which works for 24 hours:
 
 ```bash
-claude mcp add --transport http twiggy http://localhost:8000/mcp --header "Authorization: Bearer $TOKEN"
+TOKEN=$(curl -s https://twiggy-genie-api-ttsk.onrender.com/api/eval/token -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru"}' \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+echo "$TOKEN"
 ```
+
+- **Claude Code:** `claude mcp add --transport http twiggy https://twiggy-genie-api-ttsk.onrender.com/mcp --header "Authorization: Bearer $TOKEN"`
+- **Claude on the web:** on https://claude.ai/customize/connectors choose Add, then Add custom connector, and
+  enter the MCP address. Set the sign-in method to API key, paste the token, and send it as
+  `Authorization: Bearer`.
+- **Local stack:** use `http://localhost:8000` instead of the public address.
+
+The sign-in was tested with the official MCP client and a real browser, not yet inside ChatGPT.
 
 | Tool | Arguments | What it does |
 |---|---|---|
@@ -381,9 +416,10 @@ them on 3.12 once it is installed.** Frontend: `frontend/package-lock.json`, ins
 Note: Starlette's `TestClient` now prefers `httpx2`; the tests use `httpx.AsyncClient` +
 `ASGITransport` directly instead.
 
-## Deployment plan (nothing is deployed)
+## Deployment
 
-Order: **Neon → Render → Vercel**, because each needs the previous one's URL.
+Deployed on 2026-12-23 on free plans; the addresses are in [Live demo](#live-demo). To repeat it, go in
+the order **Neon → Render → Vercel**, because each needs the previous one's URL.
 
 ### 1. Neon PostgreSQL
 
@@ -409,8 +445,9 @@ Order: **Neon → Render → Vercel**, because each needs the previous one's URL
 [`render.yaml`](render.yaml) is a Blueprint: Docker web service, `rootDir: backend`, health check
 `/health`, binds `0.0.0.0:$PORT` (Render injects `PORT`, default 10000), `plan: free`, region
 `singapore`. Its fields were verified against Render's published spec and **validated against
-Render's JSON schema**, but it has not been deployed. Steps: push the repo (after you authorise
-that), *New → Blueprint* in Render, point it at the repo, then supply the prompted secrets
+Render's JSON schema**. The live service was created directly, not from the Blueprint, and
+deploys every commit to `main` without waiting for CI. To use the Blueprint: *New → Blueprint* in
+Render, point it at the repo, then supply the prompted secrets
 (`DATABASE_URL`, `CORS_ORIGINS`, `GEMINI_API_KEY`). `JWT_SECRET` is generated by Render.
 
 Consequences you must plan for (from Render's free-tier documentation):
