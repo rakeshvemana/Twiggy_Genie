@@ -14,9 +14,12 @@ from datetime import datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from langchain_core.language_models import BaseChatModel
 from pydantic import SecretStr
 
 from app import __version__
+from app.agent.model import create_model
+from app.agent.service import GenieService
 from app.api.middleware import RequestContextMiddleware
 from app.api.routes import routers
 from app.core.config import Settings, get_settings
@@ -36,8 +39,11 @@ DESCRIPTION = (
 
 
 def create_app(
-    settings: Settings | None = None, clock: Callable[[], datetime] = utc_now
+    settings: Settings | None = None,
+    clock: Callable[[], datetime] = utc_now,
+    model: BaseChatModel | None = None,
 ) -> FastAPI:
+    """`model` replaces the configured language model, for tests."""
     settings = settings or get_settings()
     if settings.jwt_secret is None:  # impossible in production: settings validation requires it
         settings = settings.model_copy(update={"jwt_secret": SecretStr(secrets.token_hex(32))})
@@ -49,8 +55,10 @@ def create_app(
         configure_logging(settings.log_level, settings.secret_values())
         engine = create_engine(settings)  # lazy: does not connect
         app.state.engine = engine
-        app.state.services = Services.build(
-            ServiceContext(create_session_factory(engine), settings, clock)
+        context = ServiceContext(create_session_factory(engine), settings, clock)
+        app.state.services = Services.build(context)
+        app.state.genie = GenieService(
+            app, app.state.services, context, model or create_model(settings)
         )
         logger.info(
             "application started",
@@ -59,12 +67,14 @@ def create_app(
                 "version": __version__,
                 "environment": settings.app_env,
                 "docs_enabled": settings.docs_enabled,
+                "genie_available": app.state.genie.available,
             },
         )
         try:
             async with mcp.run():
                 yield
         finally:
+            await app.state.genie.close()
             await engine.dispose()
             logger.info("application stopped")
 

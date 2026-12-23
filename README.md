@@ -24,16 +24,19 @@ and a reproducible evaluation of the 40 official sample intents.
 | 6 | Restaurant search, menus, arrival times | Done |
 | 7 | Cart | Done |
 | 8 | Guardrails | Done: [ARCHITECTURE.md, section 7](ARCHITECTURE.md#7-deterministic-guardrails-built) |
-| 9 | Order preview, confirmation, approvals | Done: [ARCHITECTURE.md, section 8](ARCHITECTURE.md#8-confirmation-and-approval-built-in-the-backend) |
+| 9 | Order preview, confirmation, approvals | Done: [ARCHITECTURE.md, section 8](ARCHITECTURE.md#8-confirmation-and-approval-built) |
 | 10 | Orders and the delivery simulator | Done |
 | 11 | MCP server at `/mcp` | Done: see [Connect an AI assistant](#connect-an-ai-assistant-mcp) |
 | 12 | MCP tests with real clients | Done |
-| 13-19 | Agent, web app, evals, deploy | Not started |
+| 13 | Genie agent (LangGraph) | Built, tested with a scripted model: see [Chat with Genie](#chat-with-genie) |
+| 14 | Multi-turn chat and approvals | Built, tested with a scripted model |
+| 15 | Web app: signup, profile, chat, cart, live orders | Done |
+| 16-19 | Evals, bonus features, deploy, security review | Not started |
 
 What exists today: the complete commerce backend over REST, from signup to a delivered order, with
-every safety rule enforced in the backend; the same features as MCP tools for AI assistants; the full PostgreSQL schema; a repeatable loader for the
-official catalogue; a React landing page that shows backend and database status; Docker, Render,
-Vercel and CI configuration. **Not built yet:** the Genie agent and its web app.
+every safety rule enforced in the backend; the same features as MCP tools for AI assistants; the Genie
+agent and its web app; the full PostgreSQL schema; a repeatable loader for the official catalogue;
+Docker, Render, Vercel and CI configuration. **Not done yet:** the evaluation, and any deployment.
 
 ### Verification status
 
@@ -41,7 +44,9 @@ Verified on 2026-12-23: backend tests and Ruff on Python 3.12 with PostgreSQL 17
 all 3,000 official dishes and simultaneous orders; an evaluation user searching, previewing and
 ordering against the official catalogue on a running server, over REST and over MCP; frontend lint, typecheck, tests and build;
 `docker compose up` with a database outage and a persistence check; the production image on
-`PORT=10000` as a non-root user. **Not yet verified:** any cloud deployment.
+`PORT=10000` as a non-root user. Also a complete order in a real browser, with a scripted stand-in
+for the language model. **Not yet verified:** Genie with a real Gemini model, because no key was
+available, and any cloud deployment.
 
 ## Technology
 
@@ -53,7 +58,7 @@ ordering against the official catalogue on a running server, over REST and over 
 | Quality | Ruff, Pytest 9 (+ pytest-asyncio), HTTPX, Testing Library |
 | Infra | Docker / Compose, GitHub Actions, Render (backend), Vercel (frontend), Neon (database) |
 | MCP | Official Python MCP SDK 2.4, Streamable HTTP |
-| Later phases | LangGraph, Gemini (tool calling) |
+| Agent | LangGraph 1.3 with its PostgreSQL checkpointer, Gemini through langchain-google-genai 4.6 |
 
 Why TypeScript 6.0 and not 7: `typescript-eslint` currently supports TypeScript `<6.1`.
 
@@ -68,7 +73,7 @@ flowchart LR
   subgraph Render["Backend on Render (one FastAPI process)"]
     R[REST API]
     M["MCP server /mcp"]
-    A["Genie agent / LangGraph<br/>(Phase 13)"]
+    A["Genie agent / LangGraph"]
     S[Commerce service layer]
     G[Deterministic guardrails]
   end
@@ -209,7 +214,9 @@ files (project root, then `backend/`). Template: [.env.example](.env.example).
 | `JWT_SECRET`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES` | unset / HS256 / 60 | used | secret **required in production**, at least 32 characters; if unset in development, a random one is used and tokens end on restart |
 | `EVAL_TOKEN_ENABLED` | false (Compose: true) | used | must be true while the organisers test |
 | `EVAL_TOKEN_EXPIRE_MINUTES`, `EVAL_TOKENS_PER_HOUR` | 1440 / 1000 | used | the hourly limit covers all callers together |
-| `LLM_PROVIDER`, `LLM_MODEL`, `GEMINI_API_KEY` | gemini / unset / unset | reserved (Phase 13) | **never required to start** |
+| `GEMINI_API_KEY` | unset | used | only the chat needs it; everything else runs without it |
+| `LLM_PROVIDER`, `LLM_MODEL` | gemini / gemini-3.5-flash-lite | used | any Gemini model with tool calling |
+| `GENIE_TURNS_PER_HOUR` | 60 | used | per user, protects the model quota |
 | `DELIVERY_SPEED_KMH` | 20 | used | |
 | `AVAILABILITY_MODE` | dataset | used | `dataset` or `schedule` |
 | `CONFIRMATION_TTL_SECONDS` | 300 | used | 30 to 3600 |
@@ -242,6 +249,8 @@ secret values and shapes (`Bearer …`, `scheme://user:password@`, `*_KEY=…`).
 | POST | `/api/v1/previews/{id}/approvals` | The signed-in user approves a preview, a budget override or a high-value order |
 | POST | `/api/v1/orders` | Places the previewed order. Above ₹2,000 the first call returns a second confirmation id instead |
 | GET, POST | `/api/v1/orders`, `/api/v1/orders/{id}`, `/api/v1/orders/{id}/cancel` | List, track, cancel (until the kitchen starts) |
+| GET | `/api/v1/order-events` | Recent orders, pushed again on every change (server-sent events) |
+| GET, POST | `/api/v1/genie/conversations/{id}` | Read a chat; send a message, approve or dismiss. The reply is streamed (server-sent events) |
 
 Try it with the Compose stack running and the catalogue loaded:
 
@@ -255,6 +264,19 @@ curl -s "localhost:8000/api/v1/restaurants?min_spice=3&max_price=300&max_eta_min
 
 All errors share one shape: `{"error": {"code", "message", "request_id", "details?"}}`. Every response
 carries `X-Request-ID`.
+
+## Chat with Genie
+
+1. Create a key at https://aistudio.google.com/apikey and put it in `.env` as `GEMINI_API_KEY=...`. Free
+   keys have low daily limits, and they differ per model: set `LLM_MODEL` if you run into one.
+2. Start the stack, load the catalogue, open http://localhost:5173 and create an account.
+3. Try "something spicy under 300 that arrives in 30 minutes", then "make it two", then "yes". Set
+   `SIMULATOR_SPEED=60` to watch a delivery in under a minute.
+
+Genie shows each tool call as it works. It asks one question when a request is too vague, and always
+shows the exact order first. An order is placed only when you press the button or reply with a plain
+"yes" ("haan" works too). Going over your usual budget, and any order above ₹2,000, needs its own
+confirmation. How this is enforced: [ARCHITECTURE.md, sections 8 and 9](ARCHITECTURE.md#8-confirmation-and-approval-built).
 
 ## Connect an AI assistant (MCP)
 
@@ -353,7 +375,7 @@ Order: **Neon → Render → Vercel**, because each needs the previous one's URL
 `singapore`. Its fields were verified against Render's published spec and **validated against
 Render's JSON schema**, but it has not been deployed. Steps: push the repo (after you authorise
 that), *New → Blueprint* in Render, point it at the repo, then supply the prompted secrets
-(`DATABASE_URL`, `CORS_ORIGINS`). `JWT_SECRET` is generated by Render.
+(`DATABASE_URL`, `CORS_ORIGINS`, `GEMINI_API_KEY`). `JWT_SECRET` is generated by Render.
 
 Consequences you must plan for (from Render's free-tier documentation):
 
@@ -366,7 +388,7 @@ Consequences you must plan for (from Render's free-tier documentation):
   stored timestamps, never from in-process timers or memory. Nothing may depend on process memory.
 - **Streaming:** the app uses raw ASGI middleware (not `BaseHTTPMiddleware`) so SSE and MCP
   Streamable HTTP responses pass through untouched. Render's behaviour for *long-lived idle
-  streams* has **not** been verified; MCP does not need them, because it answers with plain JSON; Phase 13 must test the agent's SSE.
+  streams* has **not** been verified; MCP does not need them, because it answers with plain JSON; the chat sends a comment every 15 seconds to keep its stream open.
 - **Shutdown:** uvicorn drains for 10 s on SIGTERM; Render waits up to `maxShutdownDelaySeconds`.
 
 ### 3. Vercel (frontend)
@@ -399,5 +421,6 @@ deployed image does not need the files. Phase 1's derived analysis (reports, doc
 - Uvicorn's own startup lines are plain text; application logs are JSON.
 - Delivery is simulated from stored timestamps: there is no courier, payment or real restaurant.
 - An address is stored as text only. Without coordinates, distance is measured from the city centre.
+- Genie runs one turn per conversation at a time, tracked in memory, so it assumes one server process.
 - `/ready` creates a pooled connection on first use; the first call after a cold Neon wake-up is slower.
 - Render free tier sleeps; see above.

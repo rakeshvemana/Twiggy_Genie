@@ -1,7 +1,6 @@
 # Architecture
 
-Legend: **[built]** exists and is tested; **[planned]** is a decided design for a later
-phase. Nothing marked planned is implemented yet.
+Legend: **[built]** exists and is tested. Deployment is configured but nothing is deployed yet.
 
 ## 1. Style: a modular monolith
 
@@ -13,7 +12,7 @@ flowchart TB
   subgraph adapters["Adapters (translate protocols, hold no business rules)"]
     API["api/ REST routes [built]"]
     MCP["mcp_server/ MCP tools [built]"]
-    AGENT["agent/ LangGraph [planned P13]"]
+    AGENT["agent/ LangGraph [built]"]
   end
   SVC["services/ commerce rules, queries, transactions [built]"]
   GR["guardrails/ deterministic policy [built]"]
@@ -21,7 +20,8 @@ flowchart TB
   CORE["core/ config, logging, errors [built]"]
   API --> SVC
   MCP --> SVC
-  AGENT -. "MCP client only: never imports services" .-> MCP
+  AGENT -- "tools: MCP client only" --> MCP
+  AGENT -- "service.py: records the user's approvals" --> SVC
   SVC --> GR
   SVC --> MODELS
   API --> CORE
@@ -35,8 +35,9 @@ Dependency rules (enforced by review; an import-linter check can be added later)
 - `api/` and `mcp_server/` call `services/`; they never touch the database or contain rules.
 - `services/` is the **only** place business rules are invoked, and it calls `guardrails/` before any
   state change. REST and MCP share it, so a rule can never differ between the two.
-- `agent/` talks to commerce **only through the MCP server**, exactly like a third-party client. It
-  therefore cannot bypass guardrails and is evaluated under the same conditions as external clients.
+- The model and its graph reach commerce **only through the MCP server**, like a third-party client, so
+  they cannot bypass guardrails. Only `agent/service.py`, the user's side of the chat, calls services: it
+  reads the profile and records approvals from the user's own authenticated request.
 
 ## 2. Backend module boundaries
 
@@ -55,13 +56,14 @@ Dependency rules (enforced by review; an import-linter check can be added later)
 | `app/services/` | one class per area; each public method is one database transaction | built |
 | `app/guardrails/` | pure policy functions, no I/O | built |
 | `app/mcp_server/` | `tools.py`: the tools; `endpoint.py`: token check and transport | built |
-| `agent/` | documented placeholder | planned |
+| `app/agent/` | `graph.py`: the conversation; `tools.py`: its MCP client; `service.py`: turns, approvals, streaming; `memory.py`: saved conversations | built |
 
 ## 3. REST API responsibilities [built]
 
 `/health` (liveness, never touches the database), `/ready` (bounded `SELECT 1`, 200/503, no detail
 leaked), `/api/v1/info`, and the commerce API listed in the README. Routes only translate HTTP: they
-identify the user from the token and call one service method. Planned: agent streaming over SSE (P13-14).
+identify the user from the token and call one service method. The chat and live order tracking are
+server-sent events read with `fetch`, because `EventSource` cannot send a bearer token.
 
 Cross-cutting behaviour already in place:
 
@@ -197,19 +199,20 @@ again at preview and again at placement:
 There are no delivery fees or taxes, because the dataset has none. Arrival time is the slowest dish's
 preparation time plus travel at 20 km/h, rounded up. Restaurant descriptions are never returned.
 
-## 8. Confirmation and approval [built in the backend]
+## 8. Confirmation and approval [built]
 
 ```mermaid
 sequenceDiagram
   participant U as Human
-  participant UI as Genie UI (P15)
-  participant AG as Agent (P13)
+  participant UI as Genie web app
+  participant AG as Agent graph
   participant BE as Backend
   AG->>BE: preview_order
   BE-->>AG: confirmation id for exactly this user, cart, total and address (5 minutes)
   AG-->>UI: preview shown to user
   U->>UI: clicks Approve
-  UI->>BE: POST approval with the user's own token
+  UI->>BE: approve this preview, with the user's own token
+  BE->>AG: resume
   AG->>BE: place_order(confirmation_id)
   BE->>BE: check everything again, require the approval, use the id up
   BE-->>AG: order placed
@@ -233,7 +236,43 @@ Above ₹2,000 a signed-in user or external client gets a second confirmation id
 Orders store the time of each status when they are placed, and the current status is computed from
 the clock. Nothing runs in the background, so a sleeping or restarted server loses nothing.
 
-## 9. Deployment architecture [config built, not deployed]
+The confirmation id lives in code, never in the model's context: a model that saw it could repeat or
+invent one. The model has no `place_order` tool either, so the worst it can do is propose an order.
+
+## 9. The Genie agent [built]
+
+```mermaid
+stateDiagram-v2
+  [*] --> think
+  think --> act: tool calls
+  act --> think
+  act --> approval: preview ready
+  think --> [*]: answered
+  think --> approval: answered, preview still waiting
+  approval --> place: every step approved
+  approval --> renew: expired or changed
+  approval --> think: any other message
+  approval --> [*]: not now
+  renew --> approval
+  place --> [*]
+```
+
+- **Ask or act.** The prompt asks one question only when nothing says what to look for. Otherwise Genie
+  acts straight away, because filling a cart is reversible and the preview is where the user decides.
+- **Approval.** The graph pauses (`interrupt`) in `approval`. `service.py` shows the steps one at a time:
+  budget override if needed, the order, and a second confirmation above ₹2,000. A typed answer counts
+  only if the whole message is on a fixed list ("yes", "haan", ...). The model never interprets it.
+- **Memory.** LangGraph saves each conversation in PostgreSQL under `user id/conversation id`, so users
+  cannot reach each other's chats, and a reload or restart continues at the same place. "My usual" reads
+  past orders.
+- **Genie-only tools.** `set_order_budget` (can only lower the limit) and `recent_orders` exist only for
+  agent tokens. External clients see the ten documented tools.
+- **Untrusted text.** Restaurant descriptions never reach the model, and refusals come from the backend,
+  so an injected instruction has nothing to use.
+- **Limits.** Eight rounds of tool calls and 120 seconds per turn, one turn at a time per conversation,
+  and an hourly number of turns per user. A turn finishes on the server even if the browser disconnects.
+
+## 10. Deployment architecture [config built, not deployed]
 
 ```mermaid
 flowchart LR
@@ -252,7 +291,7 @@ flowchart LR
 - The service is **stateless**: Render free tier sleeps and has an ephemeral disk, so carts, orders,
   confirmations, conversation state and simulator progress live in PostgreSQL only.
 
-## 10. Security assumptions
+## 11. Security assumptions
 
 1. Catalogue text, user text and model output are untrusted. Excluding `description` from
    agent-facing responses removes one channel; backend enforcement covers the rest.
@@ -265,7 +304,7 @@ flowchart LR
    hourly cap, 24-hour tokens, isolated non-admin users and an on/off switch to use after judging.
 7. Container: non-root, no credentials baked in, `.dockerignore` excludes `.env` and tests.
 
-## 11. Decisions log
+## 12. Decisions log
 
 | # | Decision | Reason |
 |---|---|---|
@@ -287,3 +326,6 @@ flowchart LR
 | D16 | Two-step `place_order` above ₹2,000 | Works for any MCP client without adding arguments to the contract |
 | D17 | `JWT_SECRET` required in production | A random fallback would log everyone out on every restart |
 | D18 | MCP is stateless with JSON responses | Works on a sleeping or restarted free host, and with 1.x and 2.x clients |
+| D19 | LangGraph creates its own `checkpoint*` tables on first use; Alembic ignores them | The library owns and migrates that schema |
+| D20 | `gemini-3.5-flash-lite` by default, set by `LLM_MODEL` | Fast and cheap with tool calling; to be compared with others in Phase 16 |
+| D21 | Genie calls the MCP server in the same process, over its real HTTP interface | Same checks as any client, without a network trip or a second service |

@@ -16,11 +16,12 @@ from typing import Annotated, Any
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from app import __version__
 from app.core.exceptions import AppError
 from app.core.security import Identity
+from app.schemas.accounts import Budget
 from app.schemas.commerce import (
     AddItemRequest,
     CartResponse,
@@ -200,7 +201,34 @@ async def cancel_order(ctx: Context, order_id: OrderArg) -> OrderResponse:
         return await call.services.orders.cancel(call.user_id, order_id)
 
 
-def build_server() -> MCPServer:
+async def set_order_budget(
+    ctx: Context,
+    amount: Annotated[Budget, Field(description="Limit for the whole order, in rupees")],
+) -> CartResponse:
+    """Set a strict limit for this order, from the user's own words, such as "under 300".
+
+    It can only be lowered here. To raise it, the user changes the limit in their cart.
+    """
+    with _call(ctx) as call:
+        return await call.services.carts.set_order_budget(call.user_id, amount, only_lower=True)
+
+
+class RecentOrders(BaseModel):
+    orders: list[OrderResponse]
+
+
+async def recent_orders(ctx: Context) -> RecentOrders:
+    """The user's last orders, newest first, for requests such as "my usual"."""
+    with _call(ctx) as call:
+        return RecentOrders(orders=await call.services.orders.recent(call.user_id, limit=5))
+
+
+def build_server(*, for_genie: bool = False) -> MCPServer:
+    """Genie gets two more tools.
+
+    External assistants do not get the order budget: their users have no cart screen in which to
+    raise it again, so one misunderstood sentence would block the order.
+    """
     server = MCPServer(
         "twiggy-genie",
         title="Twiggy Genie",
@@ -219,6 +247,7 @@ def build_server() -> MCPServer:
         (place_order, _CONSEQUENTIAL),
         (track_order, _READ),
         (cancel_order, _CONSEQUENTIAL),
+        *(((set_order_budget, _CHANGE), (recent_orders, _READ)) if for_genie else ()),
     ):
         server.add_tool(tool, annotations=hints)
     return server
