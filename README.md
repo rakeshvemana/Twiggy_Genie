@@ -230,7 +230,6 @@ files (project root, then `backend/`). Template: [.env.example](.env.example).
 | `JWT_SECRET`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES` | unset / HS256 / 60 | used | secret **required in production**, at least 32 characters; if unset in development, a random one is used and tokens end on restart |
 | `PUBLIC_URL` | http://localhost:8000 | used | this server's own address, which the assistants' sign-in page sends them to. Render provides it as `RENDER_EXTERNAL_URL` |
 | `ASSISTANT_TOKEN_EXPIRE_MINUTES` | 10080 | used | how long an assistant stays connected after the sign-in page: 7 days |
-| `WEATHER_ENABLED` | true | used | asks Open-Meteo for the weather in the user's city, for the chat's suggestions. Sends only the city centre |
 | `EVAL_TOKEN_ENABLED` | false (Compose: true) | used | must be true while the organisers test |
 | `EVAL_TOKEN_EXPIRE_MINUTES`, `EVAL_TOKENS_PER_HOUR` | 1440 / 1000 | used | the hourly limit covers all callers together |
 | `GEMINI_API_KEY` | unset | used | only the chat needs it; everything else runs without it |
@@ -298,7 +297,9 @@ carries `X-Request-ID`.
 2. Start the stack, load the catalogue, open http://localhost:5173 and create an account.
 3. In Chrome, Edge or Safari, press the microphone and speak instead of typing. Genie then answers aloud,
    and a spoken "yes" counts like a typed one. The browser does the speech recognition; Chrome sends the
-   audio to Google for it. The first suggestions change with the time of day.
+   audio to Google for it. The first suggestions change with the time of day and
+   the weather in the user's city, which the browser asks [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
+   Only the city centre is sent, and without an answer the suggestions follow the time alone.
 4. Try "something spicy under 300 that arrives in 30 minutes", then "make it two", then "yes". Set
    `SIMULATOR_SPEED=60` to watch a delivery in under a minute.
 

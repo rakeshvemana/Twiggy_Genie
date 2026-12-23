@@ -63,7 +63,6 @@ function fakeBackend(replies: GenieEvent[][], overrides: Record<string, () => Re
       'GET /me': () => Response.json({ id: 'u1', email: 'a@b.co', profile: PROFILE }),
       'GET /cart': () => Response.json(CART),
       'GET /cart/group': () => Response.json(null),
-      'GET /me/weather': () => Response.json({ kind: null, temperature: null }),
       'GET /restaurants': () => Response.json({ restaurants: [{ id: 'R1', name: 'Noodle House', cuisine: 'Chinese', rating: 4.2 }] }),
       'PUT /cart/items/D1': () => Response.json({ ...CART, items: [{ ...ITEM, quantity: 12 }] }),
       'GET /order-events': () => events({ orders: state.orders }),

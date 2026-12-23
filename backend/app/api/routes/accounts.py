@@ -13,7 +13,6 @@ from app.schemas.accounts import (
     SignupRequest,
     TokenResponse,
 )
-from app.schemas.system import Weather
 
 router = APIRouter()
 
@@ -39,13 +38,6 @@ async def update_profile(
 ) -> AccountResponse:
     """Replaces the whole profile."""
     return await services.accounts.update_profile(user.user_id, fields)
-
-
-@router.get("/api/v1/me/weather", tags=["accounts"])
-async def get_weather(user: UserDep, services: ServicesDep) -> Weather:
-    """The weather in the user's city, for suggestions. Empty when it is unknown."""
-    account = await services.accounts.get_account(user.user_id)
-    return await services.weather.now(account.profile.city)
 
 
 @router.post("/api/eval/token", tags=["evaluation"])

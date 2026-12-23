@@ -16,7 +16,6 @@ import type {
   Profile,
   RestaurantOption,
   Step,
-  Weather,
 } from '../types/shop'
 
 /** An error the user can read: the backend's own message, or why it could not be reached. */
@@ -145,8 +144,6 @@ export function createShop(options: Options) {
   return {
     account: () => call<Account>('GET', '/me'),
     saveProfile: (profile: Profile) => call<Account>('PUT', '/me/profile', profile),
-
-    weather: () => call<Weather>('GET', '/me/weather'),
 
     restaurants: async () =>
       (await call<{ restaurants: RestaurantOption[] }>('GET', '/restaurants?limit=20')).restaurants,

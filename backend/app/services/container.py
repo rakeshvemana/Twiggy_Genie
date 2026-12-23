@@ -10,7 +10,6 @@ from app.services.catalogue import CatalogueService
 from app.services.context import ServiceContext
 from app.services.groups import GroupService
 from app.services.orders import OrderService
-from app.services.weather import WeatherService
 
 
 @dataclass(frozen=True)
@@ -20,7 +19,6 @@ class Services:
     carts: CartService
     orders: OrderService
     groups: GroupService
-    weather: WeatherService
 
     @classmethod
     def build(cls, context: ServiceContext) -> Services:
@@ -32,5 +30,4 @@ class Services:
             CartService(context),
             orders,
             GroupService(context, catalogue, orders),
-            WeatherService(context),
         )
