@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 DESCRIPTION = (
     "Commerce backend for Twiggy Genie: order food from any AI assistant over MCP. "
-    "Phase 2 foundation: operational endpoints only."
+    "Operational endpoints only so far."
 )
 
 
