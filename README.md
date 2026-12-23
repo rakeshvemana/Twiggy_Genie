@@ -26,18 +26,20 @@ and a reproducible evaluation of the 40 official sample intents.
 | 8 | Guardrails | Done: [ARCHITECTURE.md, section 7](ARCHITECTURE.md#7-deterministic-guardrails-built) |
 | 9 | Order preview, confirmation, approvals | Done: [ARCHITECTURE.md, section 8](ARCHITECTURE.md#8-confirmation-and-approval-built-in-the-backend) |
 | 10 | Orders and the delivery simulator | Done |
-| 11-19 | MCP server, agent, web app, evals, deploy | Not started |
+| 11 | MCP server at `/mcp` | Done: see [Connect an AI assistant](#connect-an-ai-assistant-mcp) |
+| 12 | MCP tests with real clients | Done |
+| 13-19 | Agent, web app, evals, deploy | Not started |
 
 What exists today: the complete commerce backend over REST, from signup to a delivered order, with
-every safety rule enforced in the backend; the full PostgreSQL schema; a repeatable loader for the
+every safety rule enforced in the backend; the same features as MCP tools for AI assistants; the full PostgreSQL schema; a repeatable loader for the
 official catalogue; a React landing page that shows backend and database status; Docker, Render,
-Vercel and CI configuration. **Not built yet:** the MCP server, the Genie agent and its web app.
+Vercel and CI configuration. **Not built yet:** the Genie agent and its web app.
 
 ### Verification status
 
 Verified on 2026-12-23: backend tests and Ruff on Python 3.12 with PostgreSQL 17, including loading
 all 3,000 official dishes and simultaneous orders; an evaluation user searching, previewing and
-ordering against the official catalogue on a running server; frontend lint, typecheck, tests and build;
+ordering against the official catalogue on a running server, over REST and over MCP; frontend lint, typecheck, tests and build;
 `docker compose up` with a database outage and a persistence check; the production image on
 `PORT=10000` as a non-root user. **Not yet verified:** any cloud deployment.
 
@@ -50,7 +52,8 @@ ordering against the official catalogue on a running server; frontend lint, type
 | Frontend | React 19, TypeScript 6.0, Vite 8, Tailwind CSS 4, ESLint 10, Vitest 5 |
 | Quality | Ruff, Pytest 9 (+ pytest-asyncio), HTTPX, Testing Library |
 | Infra | Docker / Compose, GitHub Actions, Render (backend), Vercel (frontend), Neon (database) |
-| Later phases | Official Python MCP SDK, LangGraph, Gemini (tool calling) |
+| MCP | Official Python MCP SDK 2.4, Streamable HTTP |
+| Later phases | LangGraph, Gemini (tool calling) |
 
 Why TypeScript 6.0 and not 7: `typescript-eslint` currently supports TypeScript `<6.1`.
 
@@ -64,7 +67,7 @@ flowchart LR
   end
   subgraph Render["Backend on Render (one FastAPI process)"]
     R[REST API]
-    M["MCP server /mcp<br/>(Phase 11)"]
+    M["MCP server /mcp"]
     A["Genie agent / LangGraph<br/>(Phase 13)"]
     S[Commerce service layer]
     G[Deterministic guardrails]
@@ -253,6 +256,32 @@ curl -s "localhost:8000/api/v1/restaurants?min_spice=3&max_price=300&max_eta_min
 All errors share one shape: `{"error": {"code", "message", "request_id", "details?"}}`. Every response
 carries `X-Request-ID`.
 
+## Connect an AI assistant (MCP)
+
+The server speaks Streamable HTTP at `/mcp`. Every request needs `Authorization: Bearer <token>`, with
+a token from signup, login or `POST /api/eval/token`. For example, with Claude Code:
+
+```bash
+claude mcp add --transport http twiggy http://localhost:8000/mcp --header "Authorization: Bearer $TOKEN"
+```
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `search_restaurants` | all optional: `query`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `limit` | Open restaurants and safe dishes in the user's city |
+| `get_menu` | `restaurant_id` | Full menu; says which dishes the user cannot order and why |
+| `add_to_cart` | `dish_id`, `quantity` (default 1) | Adds a dish |
+| `update_cart_item` | `dish_id`, `quantity` | Sets a quantity |
+| `remove_from_cart` | `dish_id` | Removes a dish |
+| `view_cart` | none | Cart, total, budget |
+| `preview_order` | none | Shows the exact order and returns a `confirmation_id`. Orders nothing |
+| `place_order` | `confirmation_id` | Places it. Above ₹2,000 it first returns a second id to confirm |
+| `track_order` | `order_id` (default: latest) | Status and expected time |
+| `cancel_order` | `order_id` | Until the kitchen starts |
+
+A refused call returns an error result such as `[over_budget] The total of Rs 400 is over the budget of
+Rs 300. ...`, so the assistant can explain it or correct itself. Clients that run inside a browser, such
+as MCP Inspector in direct mode, must have their origin listed in `CORS_ORIGINS`.
+
 ## Testing
 
 ```bash
@@ -337,7 +366,7 @@ Consequences you must plan for (from Render's free-tier documentation):
   stored timestamps, never from in-process timers or memory. Nothing may depend on process memory.
 - **Streaming:** the app uses raw ASGI middleware (not `BaseHTTPMiddleware`) so SSE and MCP
   Streamable HTTP responses pass through untouched. Render's behaviour for *long-lived idle
-  streams* has **not** been verified; Phase 11/12 must test it with a real MCP client.
+  streams* has **not** been verified; MCP does not need them, because it answers with plain JSON; Phase 13 must test the agent's SSE.
 - **Shutdown:** uvicorn drains for 10 s on SIGTERM; Render waits up to `maxShutdownDelaySeconds`.
 
 ### 3. Vercel (frontend)

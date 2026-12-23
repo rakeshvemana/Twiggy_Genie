@@ -10,6 +10,7 @@ integration suite can never be silently bypassed there.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import subprocess
@@ -79,6 +80,32 @@ def settings_factory() -> Callable[..., Settings]:
 
 
 @asynccontextmanager
+async def _lifespan(app: Any) -> AsyncIterator[None]:
+    """Start and stop the app in one task, as a server does.
+
+    pytest runs a fixture's setup and teardown in different tasks, which task groups forbid.
+    """
+    started, stop = asyncio.Event(), asyncio.Event()
+
+    async def run() -> None:
+        async with app.router.lifespan_context(app):
+            started.set()
+            await stop.wait()
+
+    running = asyncio.create_task(run())
+    starting = asyncio.create_task(started.wait())
+    await asyncio.wait({running, starting}, return_when=asyncio.FIRST_COMPLETED)
+    if running.done():
+        starting.cancel()
+        await running  # raises what stopped the app from starting
+    try:
+        yield
+    finally:
+        stop.set()
+        await running
+
+
+@asynccontextmanager
 async def running_app(
     settings: Settings,
     *,
@@ -89,7 +116,7 @@ async def running_app(
     app = create_app(settings, clock)
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=raise_app_exceptions)
     async with (
-        app.router.lifespan_context(app),
+        _lifespan(app),
         httpx.AsyncClient(transport=transport, base_url="http://test") as client,
     ):
         yield client, app

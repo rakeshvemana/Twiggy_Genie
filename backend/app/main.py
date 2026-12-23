@@ -17,13 +17,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import SecretStr
 
 from app import __version__
-from app.api.deps import Services
 from app.api.middleware import RequestContextMiddleware
 from app.api.routes import routers
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.db.session import create_engine, create_session_factory
+from app.mcp_server import McpEndpoint
+from app.services.container import Services
 from app.services.context import ServiceContext, utc_now
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,8 @@ def create_app(
     settings = settings or get_settings()
     if settings.jwt_secret is None:  # impossible in production: settings validation requires it
         settings = settings.model_copy(update={"jwt_secret": SecretStr(secrets.token_hex(32))})
+
+    mcp = McpEndpoint(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -59,7 +62,8 @@ def create_app(
             },
         )
         try:
-            yield
+            async with mcp.run():
+                yield
         finally:
             await engine.dispose()
             logger.info("application stopped")
@@ -86,13 +90,23 @@ def create_app(
         allow_origin_regex=settings.cors_origin_regex,
         allow_credentials=False,  # bearer tokens travel in headers, not cookies
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-ID"],
-        expose_headers=["X-Request-ID"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Accept",
+            "X-Request-ID",
+            "Mcp-Protocol-Version",
+            "Mcp-Session-Id",
+            "Mcp-Method",
+            "Mcp-Name",
+        ],
+        expose_headers=["X-Request-ID", "WWW-Authenticate"],
         max_age=600,
     )
 
     for router in routers:
         app.include_router(router)
+    app.router.routes.extend(mcp.routes())
     return app
 
 
