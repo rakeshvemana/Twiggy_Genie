@@ -97,7 +97,11 @@ async def test_swagger_and_openapi_are_available_in_development() -> None:
 
 
 async def test_docs_are_disabled_in_production_by_default() -> None:
-    settings = make_settings(app_env="production", database_url="postgresql://u:p@h.example.com/db")
+    settings = make_settings(
+        app_env="production",
+        database_url="postgresql://u:p@h.example.com/db",
+        jwt_secret="x" * 32,
+    )
     async with running_app(settings) as (client, _):
         assert (await client.get("/docs")).status_code == 404
         assert (await client.get("/openapi.json")).status_code == 404
@@ -107,6 +111,7 @@ async def test_docs_are_disabled_in_production_by_default() -> None:
 async def test_docs_can_be_explicitly_enabled_in_production() -> None:
     settings = make_settings(
         app_env="production",
+        jwt_secret="x" * 32,
         database_url="postgresql://u:p@h.example.com/db",
         api_docs_enabled=True,
     )

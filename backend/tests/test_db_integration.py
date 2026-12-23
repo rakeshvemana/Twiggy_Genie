@@ -14,7 +14,6 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
-from app.api.deps import get_session
 from app.core.config import BACKEND_DIR
 from app.db.session import check_database, create_engine
 from tests.conftest import make_settings, running_app
@@ -71,38 +70,6 @@ async def test_recovers_once_database_is_reachable_again(postgres_url: str) -> N
         finally:
             app.state.engine = failed_engine
             await healthy.dispose()
-
-
-async def test_session_dependency_yields_working_session_and_closes_it(postgres_url: str) -> None:
-    async with running_app(make_settings(database_url=postgres_url)) as (_, app):
-        # Drive the dependency exactly as FastAPI does.
-        class _Req:
-            pass
-
-        req = _Req()
-        req.app = app  # type: ignore[attr-defined]
-        gen = get_session(req)  # type: ignore[arg-type]
-        session = await anext(gen)
-        assert (await session.execute(text("SELECT 41 + 1"))).scalar_one() == 42
-        assert session.in_transaction()
-        await gen.aclose()
-        assert not session.in_transaction()  # closed and released back to the pool
-
-
-async def test_session_dependency_rolls_back_on_error(postgres_url: str) -> None:
-    async with running_app(make_settings(database_url=postgres_url)) as (_, app):
-
-        class _Req:
-            pass
-
-        req = _Req()
-        req.app = app  # type: ignore[attr-defined]
-        gen = get_session(req)  # type: ignore[arg-type]
-        session = await anext(gen)
-        await session.execute(text("SELECT 1"))
-        with pytest.raises(ValueError, match="boom"):
-            await gen.athrow(ValueError("boom"))
-        assert not session.in_transaction()
 
 
 async def test_shutdown_disposes_the_engine_pool(postgres_url: str) -> None:

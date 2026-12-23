@@ -107,6 +107,8 @@ class OrderPreview(Base):
         ),
         coordinates("delivery_"),
         CheckConstraint("octet_length(confirmation_hash) = 32", name="confirmation_hash_sha256"),
+        UniqueConstraint("high_value_hash"),
+        CheckConstraint("octet_length(high_value_hash) = 32", name="high_value_hash_sha256"),
         CheckConstraint("total > 0", name="total_positive"),
         CheckConstraint("eta_minutes > 0", name="eta_minutes_positive"),
         CheckConstraint("expires_at > created_at", name="expires_after_creation"),
@@ -119,6 +121,8 @@ class OrderPreview(Base):
     cart_id: Mapped[uuid.UUID]
     cart_version: Mapped[int]
     confirmation_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    # Second, separate confirmation for high-value orders; issued by the first place_order call.
+    high_value_hash: Mapped[bytes | None] = mapped_column(LargeBinary)
     items: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     total: Mapped[int] = mapped_column(Integer)
     effective_budget: Mapped[int | None] = mapped_column(Integer)

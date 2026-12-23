@@ -11,21 +11,19 @@ microservices, queues, caches or vector stores: there is no requirement that jus
 ```mermaid
 flowchart TB
   subgraph adapters["Adapters (translate protocols, hold no business rules)"]
-    API["api/ REST routes [built: system only]"]
+    API["api/ REST routes [built]"]
     MCP["mcp_server/ MCP tools [planned P11]"]
     AGENT["agent/ LangGraph [planned P13]"]
   end
-  SVC["services/ commerce service layer [planned P5+]"]
-  GR["guardrails/ deterministic policy [planned P8]"]
-  REPO["repositories/ queries [planned P4+]"]
+  SVC["services/ commerce rules, queries, transactions [built]"]
+  GR["guardrails/ deterministic policy [built]"]
   MODELS["models/ + db/ ORM, engine, sessions [built]"]
   CORE["core/ config, logging, errors [built]"]
   API --> SVC
   MCP --> SVC
   AGENT -. "MCP client only: never imports services" .-> MCP
   SVC --> GR
-  SVC --> REPO
-  REPO --> MODELS
+  SVC --> MODELS
   API --> CORE
   SVC --> CORE
   MODELS --> CORE
@@ -49,17 +47,20 @@ Dependency rules (enforced by review; an import-linter check can be added later)
 | `app/core/logging.py` | JSON logs, redaction filter, request-id context | built |
 | `app/core/exceptions.py` | `AppError`, one structured error shape, safe 4xx/5xx handlers | built |
 | `app/db/` | URL normalisation + TLS defaults, async engine/session, health check, declarative base with naming convention | built |
-| `app/api/` | routes, request-context middleware, dependencies | built (system routes) |
-| `app/schemas/` | Pydantic request/response models | built (system schemas) |
+| `app/api/` | routes, request-context middleware, dependencies | built |
+| `app/schemas/` | Pydantic request/response models | built |
 | `app/models/` | ORM models and the constraints in section 5 | built |
 | `app/ingestion/` | validates the official dataset and loads it; the only writer of catalogue tables | built |
-| `repositories/`, `services/`, `guardrails/`, `mcp_server/`, `agent/` | documented placeholders with their contract in each `__init__` docstring | planned |
+| `app/core/security.py` | password hashing, tokens, confirmation ids | built |
+| `app/services/` | one class per area; each public method is one database transaction | built |
+| `app/guardrails/` | pure policy functions, no I/O | built |
+| `mcp_server/`, `agent/` | documented placeholders with their contract in each `__init__` docstring | planned |
 
-## 3. REST API responsibilities [built: operational endpoints]
+## 3. REST API responsibilities [built]
 
 `/health` (liveness, never touches the database), `/ready` (bounded `SELECT 1`, 200/503, no detail
-leaked), `/api/v1/info`. Planned: auth and profiles (P5), `POST /api/eval/token` (P5), catalogue
-search (P6), cart (P7), preview/confirm/orders (P9-10), agent streaming over SSE (P13-14).
+leaked), `/api/v1/info`, and the commerce API listed in the README. Routes only translate HTTP: they
+identify the user from the token and call one service method. Planned: agent streaming over SSE (P13-14).
 
 Cross-cutting behaviour already in place:
 
@@ -98,15 +99,14 @@ anywhere, so MCP handlers and SSE streams never block the event loop.
 
 - The engine is created in the lifespan and **does not connect**: the app starts and `/health` works
   with the database down. `/ready` and real queries need it.
-- `get_session` yields a request-scoped session, rolls back on error and always closes. **It never
-  commits implicitly**: services commit deliberately, which matters for order placement.
+- Each public service method opens one transaction, commits at the end and rolls back on any error.
 - URL handling accepts `postgres://`, `postgresql://`, `postgresql+psycopg://`; rejects other drivers
   with a message that never contains the URL; adds `sslmode=require` for non-local hosts.
 - Pooled Neon URLs (`-pooler`, PgBouncer transaction mode) disable server-side prepared statements.
   Alembic uses `MIGRATION_DATABASE_URL` (direct) when set and a `NullPool` one-shot connection.
-- Planned for sensitive operations (P9-10): explicit transactions with `SELECT … FOR UPDATE` on the
-  cart and confirmation rows, single-use confirmation consumption in the same transaction as order
-  creation, and unique idempotency keys.
+- Cart changes and orders lock rows with `SELECT … FOR UPDATE`, always in the order cart, preview,
+  order, so they cannot deadlock. A confirmation is used up in the transaction that creates the order,
+  so simultaneous calls create one order. Tests cover this against PostgreSQL.
 
 ## 5. Data model [built]
 
@@ -138,10 +138,10 @@ PostgreSQL enforces these itself, so a bug in a service or a manipulated agent c
 Other choices: cart items hold no price (totals always come from `dishes`), while `order_items` keeps a
 snapshot. Only the SHA-256 of a confirmation id is stored. `carts.order_budget` (this order) is
 separate from `profiles.default_budget`. Money is whole rupees, as in the dataset. `dataset_imports`
-records the file checksums of every load. How the high-value confirmation maps onto the MCP
-contract is decided in P9 and may add a migration.
+records the file checksums of every load. `order_previews` also stores the hash of the second,
+high-value confirmation id (migration 0002).
 
-## 6. Authentication and trust boundaries [planned P5, P11, P14]
+## 6. Authentication and trust boundaries [built; MCP planned P11]
 
 ```mermaid
 flowchart LR
@@ -168,49 +168,64 @@ prices, allergens, totals and availability always come from the database; every 
 `user_id`; the evaluation-token endpoint creates a fresh isolated non-admin user and cannot reach
 existing users or elevate privileges.
 
-## 7. Deterministic guardrail architecture [planned P8]
+Passwords are hashed with Argon2. Ten wrong passwords lock an account's login for a few minutes. Tokens
+are signed JWTs that hold only a user id, an expiry and whether an agent holds them. **Agent tokens are
+refused by the REST API**, so the Genie agent can never call the approval endpoint.
 
-`guardrails/` is a set of pure functions (no I/O, no LLM) invoked by services **before** any state
-change, re-run at preview and again at placement:
+## 7. Deterministic guardrails [built]
+
+`guardrails/` is a set of pure functions (no I/O, no LLM). Services call them when an item is added,
+again at preview and again at placement:
 
 | Rule | Source of truth |
 |---|---|
-| Diet matrix: veg / jain (veg + `jain_friendly`) / eggetarian (veg, egg) / nonveg | dish `veg_type`, `jain_friendly` |
-| Allergens (alias-normalised, fail-closed on unknown labels) | dish `allergens` vs the user's stored profile |
-| Availability: `is_open` (dataset mode, default) or also `open_hours` via an injectable clock (schedule mode, Asia/Kolkata) | restaurant row |
-| Budget: effective = min(profile, request); override is user-authorised state | authoritative cart total incl. quantities and fees |
-| High-value: orders above ₹2,000 need a separate extra confirmation, which never bypasses the budget | total |
-| One restaurant per cart; conflicts return a structured response, never a silent clear | cart |
+| Diet: veg / jain (veg and `jain_friendly`) / eggetarian (veg, egg) / nonveg | the dish and the stored profile |
+| Allergens: spellings are normalised, an unknown allergen is refused, never ignored. "Nuts" means peanut and tree nut | the dish and the stored profile |
+| Availability: `is_open` alone by default; `AVAILABILITY_MODE=schedule` also applies `open_hours` in Indian time | restaurant row |
+| Delivery area: only restaurants in the user's city | restaurant row and profile |
+| One restaurant per cart: a conflict is refused and the cart is left alone | cart |
+| Order budget (`carts.order_budget`): strict. An agent can lower it, never raise it | cart total |
+| Default budget (profile): the user can override it for one preview in the web app. External agents cannot | cart total |
+| Above ₹2,000: a second confirmation, which never bypasses a budget | cart total |
 
-Phase 1 already implemented and unit-tested reference versions of the diet matrix, allergen
-normalisation, opening-hours parsing and Haversine ETA in `scripts/analyze_dataset.py`.
+There are no delivery fees or taxes, because the dataset has none. Arrival time is the slowest dish's
+preparation time plus travel at 20 km/h, rounded up. Restaurant descriptions are never returned.
 
-## 8. Approval workflow [planned P9, P14]
+## 8. Confirmation and approval [built in the backend]
 
 ```mermaid
 sequenceDiagram
   participant U as Human
-  participant UI as Genie UI
-  participant AG as Agent (LLM)
-  participant BE as Backend (MCP + REST)
+  participant UI as Genie UI (P15)
+  participant AG as Agent (P13)
+  participant BE as Backend
   AG->>BE: preview_order
-  BE-->>AG: confirmation_id bound to user, cart id+version+contents, total, address, op, expiry
+  BE-->>AG: confirmation id for exactly this user, cart, total and address (5 minutes)
   AG-->>UI: preview shown to user
-  U->>UI: clicks Approve (real user interaction)
-  UI->>BE: POST approval (user-authenticated channel the LLM cannot call)
-  BE->>BE: record approval for this exact preview
+  U->>UI: clicks Approve
+  UI->>BE: POST approval with the user's own token
   AG->>BE: place_order(confirmation_id)
-  BE->>BE: re-validate everything; require matching approval; consume id (single use)
+  BE->>BE: check everything again, require the approval, use the id up
   BE-->>AG: order placed
 ```
 
-A confirmation id proves a **preview exists**, not that a human approved it. For Genie, approval is a
-separate, user-authenticated event bound to the current preview, and the LLM has no tool that can
-create it. For **external MCP clients**, the host application's own tool-approval UI is the only human
-check; the server cannot see it. This boundary will be documented for users and the
-organizers' fixed `preview_order` / `place_order` contract will not gain mandatory arguments. How
-budget overrides and the high-value confirmation map onto that contract is deliberately left open
-until P9/P11 (see `docs/DATASET_ANALYSIS.md`, "Unresolved decisions").
+A preview stops being valid when the cart, budget, profile, a price, an allergen label or availability
+changes, or when a newer preview is made. The error says which, so an agent knows to preview again.
+
+A confirmation id proves that a **preview exists**, not that a human approved it. What else is needed
+depends on who calls, which the adapter decides and the caller cannot:
+
+| Channel | Needed besides the confirmation id |
+|---|---|
+| Genie agent | an approval recorded by the signed-in user for this exact preview |
+| Signed-in user over REST | an approval only for a budget override |
+| External MCP client (P11) | nothing the server can see: the host app's own tool prompt is the only human check. Over budget is always refused |
+
+Above ₹2,000 a signed-in user or external client gets a second confirmation id from the first
+`place_order` call, and only that id places the order. The organisers' tools keep their arguments.
+
+Orders store the time of each status when they are placed, and the current status is computed from
+the clock. Nothing runs in the background, so a sleeping or restarted server loses nothing.
 
 ## 9. Deployment architecture [config built, not deployed]
 
@@ -240,8 +255,8 @@ flowchart LR
    frontend holds no secrets (`VITE_*` is public).
 4. Errors never expose stack traces, SQL, hosts or credentials; validation errors never echo inputs.
 5. `/docs` is on in dev, off in production by default; the Render Blueprint enables it deliberately.
-6. Planned eval endpoint risks (unauthenticated user creation) are mitigated by non-admin isolation,
-   rate limits, token expiry and an on/off flag (P5). Its deployment configuration will be documented.
+6. `POST /api/eval/token` creates users without a login, as the brief requires. It is limited by an
+   hourly cap, 24-hour tokens, isolated non-admin users and an on/off switch to use after judging.
 7. Container: non-root, no credentials baked in, `.dockerignore` excludes `.env` and tests.
 
 ## 11. Decisions log
@@ -261,3 +276,7 @@ flowchart LR
 | D11 | `plan: free` | No unrequested paid resources; sleep behaviour documented as a risk |
 | D12 | Docs on in the Render Blueprint | Contract only; helps reviewers; one variable to turn off |
 | D13 | Text columns with CHECK constraints, not native enums | Adding a value stays a simple, reversible migration |
+| D14 | No `repositories/` package; services own their queries | Each query had one caller, so the layer only forwarded calls |
+| D15 | Order status computed from stored times | Survives restarts and sleeping hosts; no worker to run |
+| D16 | Two-step `place_order` above ₹2,000 | Works for any MCP client without adding arguments to the contract |
+| D17 | `JWT_SECRET` required in production | A random fallback would log everyone out on every restart |

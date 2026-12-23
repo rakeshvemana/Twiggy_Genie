@@ -17,6 +17,7 @@ import sys
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -29,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.core.config import BACKEND_DIR, Settings, get_settings
 from app.db.session import create_engine
 from app.main import create_app
+from app.services.context import utc_now
 
 # Every variable Settings can read, plus the Docker Compose ones.
 _ENV_NAMES = [
@@ -38,7 +40,8 @@ _ENV_NAMES = [
     "DB_CONNECT_TIMEOUT_SECONDS", "DB_HEALTH_TIMEOUT_SECONDS", "JWT_SECRET", "JWT_ALGORITHM",
     "ACCESS_TOKEN_EXPIRE_MINUTES", "EVAL_TOKEN_ENABLED", "LLM_PROVIDER", "LLM_MODEL",
     "GEMINI_API_KEY", "DELIVERY_SPEED_KMH", "AVAILABILITY_MODE", "CONFIRMATION_TTL_SECONDS",
-    "HIGH_VALUE_ORDER_THRESHOLD", "PORT",
+    "HIGH_VALUE_ORDER_THRESHOLD", "EVAL_TOKEN_EXPIRE_MINUTES", "EVAL_TOKENS_PER_HOUR",
+    "SIMULATOR_SPEED", "PORT",
 ]  # fmt: skip
 
 # Nothing listens on port 1: connections are refused immediately (a *real* failure, no mocks).
@@ -77,10 +80,13 @@ def settings_factory() -> Callable[..., Settings]:
 
 @asynccontextmanager
 async def running_app(
-    settings: Settings, *, raise_app_exceptions: bool = True
+    settings: Settings,
+    *,
+    raise_app_exceptions: bool = True,
+    clock: Callable[[], datetime] = utc_now,
 ) -> AsyncIterator[tuple[httpx.AsyncClient, Any]]:
     """Run the app's lifespan and yield an HTTPX client bound to it (no sockets involved)."""
-    app = create_app(settings)
+    app = create_app(settings, clock)
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=raise_app_exceptions)
     async with (
         app.router.lifespan_context(app),
@@ -155,3 +161,11 @@ async def connection(migrated_database: str) -> AsyncIterator[AsyncConnection]:
     async with engine.connect() as conn:
         yield conn
     await engine.dispose()
+
+
+@pytest.fixture
+async def shop(migrated_database: str) -> AsyncIterator[Any]:
+    from tests.shop import open_shop  # imports this module
+
+    async with open_shop(migrated_database) as opened:
+        yield opened

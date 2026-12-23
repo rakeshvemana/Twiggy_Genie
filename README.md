@@ -20,17 +20,24 @@ and a reproducible evaluation of the 40 official sample intents.
 | 2 | Project initialisation, dev environment, deployment foundation | Done |
 | 3 | Database schema and migration | Done: [ARCHITECTURE.md, section 5](ARCHITECTURE.md#5-data-model-built) |
 | 4 | Dataset ingestion | Done: see [Load the catalogue](#load-the-catalogue) |
-| 5-19 | Auth, search, cart, guardrails, orders, MCP, agent, UI, evals, deploy | Not started |
+| 5 | Accounts, login, profiles, evaluation tokens | Done |
+| 6 | Restaurant search, menus, arrival times | Done |
+| 7 | Cart | Done |
+| 8 | Guardrails | Done: [ARCHITECTURE.md, section 7](ARCHITECTURE.md#7-deterministic-guardrails-built) |
+| 9 | Order preview, confirmation, approvals | Done: [ARCHITECTURE.md, section 8](ARCHITECTURE.md#8-confirmation-and-approval-built-in-the-backend) |
+| 10 | Orders and the delivery simulator | Done |
+| 11-19 | MCP server, agent, web app, evals, deploy | Not started |
 
-What exists today: a FastAPI app with `/health`, `/ready`, `/api/v1/info` and Swagger docs; the full
-PostgreSQL schema with one migration; a repeatable loader for the official catalogue; a React landing
-page that shows live backend and database status; Docker, Render, Vercel and CI configuration.
-**There is no user-facing functionality yet**: no auth, search, cart, orders, MCP tools or agent.
+What exists today: the complete commerce backend over REST, from signup to a delivered order, with
+every safety rule enforced in the backend; the full PostgreSQL schema; a repeatable loader for the
+official catalogue; a React landing page that shows backend and database status; Docker, Render,
+Vercel and CI configuration. **Not built yet:** the MCP server, the Genie agent and its web app.
 
 ### Verification status
 
 Verified on 2026-12-23: backend tests and Ruff on Python 3.12 with PostgreSQL 17, including loading
-all 3,000 official dishes; backend tests on Python 3.14; frontend lint, typecheck, tests and build;
+all 3,000 official dishes and simultaneous orders; an evaluation user searching, previewing and
+ordering against the official catalogue on a running server; frontend lint, typecheck, tests and build;
 `docker compose up` with a database outage and a persistence check; the production image on
 `PORT=10000` as a non-root user. **Not yet verified:** any cloud deployment.
 
@@ -196,13 +203,15 @@ files (project root, then `backend/`). Template: [.env.example](.env.example).
 | `MIGRATION_DATABASE_URL` | unset | used | direct (non-pooled) URL for Alembic; falls back to `DATABASE_URL` |
 | `DATABASE_SSL_MODE` | unset | used | remote hosts get `sslmode=require` automatically |
 | `DB_POOL_*`, `DB_CONNECT_TIMEOUT_SECONDS`, `DB_HEALTH_TIMEOUT_SECONDS` | 5/5/10/1800/10/5 | used | pool and timeout tuning |
-| `JWT_SECRET`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES` | unset / HS256 / 60 | reserved (Phase 5) | secret must be ≥ 32 chars; validated now |
-| `EVAL_TOKEN_ENABLED` | false | reserved (Phase 5) | requires `JWT_SECRET` in production |
+| `JWT_SECRET`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES` | unset / HS256 / 60 | used | secret **required in production**, at least 32 characters; if unset in development, a random one is used and tokens end on restart |
+| `EVAL_TOKEN_ENABLED` | false (Compose: true) | used | must be true while the organisers test |
+| `EVAL_TOKEN_EXPIRE_MINUTES`, `EVAL_TOKENS_PER_HOUR` | 1440 / 1000 | used | the hourly limit covers all callers together |
 | `LLM_PROVIDER`, `LLM_MODEL`, `GEMINI_API_KEY` | gemini / unset / unset | reserved (Phase 13) | **never required to start** |
-| `DELIVERY_SPEED_KMH` | 20 | reserved (Phase 6) | |
-| `AVAILABILITY_MODE` | dataset | reserved (Phase 6) | `dataset` or `schedule` |
-| `CONFIRMATION_TTL_SECONDS` | 300 | reserved (Phase 9) | 30 to 3600 |
-| `HIGH_VALUE_ORDER_THRESHOLD` | 2000 | reserved (Phase 9) | INR |
+| `DELIVERY_SPEED_KMH` | 20 | used | |
+| `AVAILABILITY_MODE` | dataset | used | `dataset` or `schedule` |
+| `CONFIRMATION_TTL_SECONDS` | 300 | used | 30 to 3600 |
+| `HIGH_VALUE_ORDER_THRESHOLD` | 2000 | used | INR |
+| `SIMULATOR_SPEED` | 1 | used | 60 makes a 30-minute order take 30 seconds, for demos |
 | `POSTGRES_*` | twiggy | Compose only | ignored by the app |
 | `VITE_API_BASE_URL` (frontend) | http://localhost:8000 | used | **public**: baked into the JS bundle; never put secrets in `VITE_*` |
 
@@ -210,7 +219,7 @@ Secrets are `SecretStr`: they never appear in `repr()`, error messages or logs. 
 object per line; request headers and bodies are never logged, and a redaction filter scrubs known
 secret values and shapes (`Bearer …`, `scheme://user:password@`, `*_KEY=…`).
 
-## API (Phase 2)
+## API
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -218,6 +227,28 @@ secret values and shapes (`Bearer …`, `scheme://user:password@`, `*_KEY=…`).
 | GET | `/ready` | Readiness. Runs `SELECT 1` under a timeout. 200 `{"status":"ready","database":"connected"}` or 503 `{"status":"not_ready","database":"unavailable"}`. No details leaked. |
 | GET | `/api/v1/info` | `{"name","version","environment"}` |
 | GET | `/docs`, `/openapi.json` | Swagger UI / OpenAPI. **Enabled in development; disabled in production by default.** `render.yaml` turns it on (`API_DOCS_ENABLED=true`) because it exposes only the API contract and helps reviewers. |
+| POST | `/api/eval/token` | The organisers' contract: creates a new isolated user and returns `{"token"}` |
+| POST | `/api/v1/auth/signup`, `/api/v1/auth/login` | Returns a bearer token |
+| GET, PUT | `/api/v1/me`, `/api/v1/me/profile` | Diet, allergens, city, address, default budget |
+| GET | `/api/v1/restaurants` | Search by text, cuisine, price, spice, rating and arrival time. Only open restaurants in the user's city and only dishes that are safe for them |
+| GET | `/api/v1/restaurants/{id}/menu` | The whole menu; dishes the user cannot order are marked with the reason |
+| GET, DELETE | `/api/v1/cart` | View or empty |
+| POST, PUT, DELETE | `/api/v1/cart/items`, `/api/v1/cart/items/{dish_id}` | Add, change quantity, remove |
+| PUT | `/api/v1/cart/budget` | A strict limit for this order only |
+| POST | `/api/v1/cart/preview` | Shows the exact order and returns a confirmation id. Orders nothing |
+| POST | `/api/v1/previews/{id}/approvals` | The signed-in user approves a preview, a budget override or a high-value order |
+| POST | `/api/v1/orders` | Places the previewed order. Above ₹2,000 the first call returns a second confirmation id instead |
+| GET, POST | `/api/v1/orders`, `/api/v1/orders/{id}`, `/api/v1/orders/{id}/cancel` | List, track, cancel (until the kitchen starts) |
+
+Try it with the Compose stack running and the catalogue loaded:
+
+```bash
+TOKEN=$(curl -s localhost:8000/api/eval/token -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+curl -s "localhost:8000/api/v1/restaurants?min_spice=3&max_price=300&max_eta_minutes=30" \
+  -H "Authorization: Bearer $TOKEN" | python3 -m json.tool
+```
 
 All errors share one shape: `{"error": {"code", "message", "request_id", "details?"}}`. Every response
 carries `X-Request-ID`.
@@ -337,5 +368,7 @@ deployed image does not need the files. Phase 1's derived analysis (reports, doc
 
 - Lock files were resolved on Python 3.14; the same pins install and pass the tests on 3.12.
 - Uvicorn's own startup lines are plain text; application logs are JSON.
+- Delivery is simulated from stored timestamps: there is no courier, payment or real restaurant.
+- An address is stored as text only. Without coordinates, distance is measured from the city centre.
 - `/ready` creates a pooled connection on first use; the first call after a cold Neon wake-up is slower.
 - Render free tier sleeps; see above.

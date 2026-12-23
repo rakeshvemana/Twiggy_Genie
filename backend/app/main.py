@@ -7,37 +7,48 @@ settings; `uvicorn app.main:app` uses the module-level instance built from the e
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+import secrets
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import SecretStr
 
 from app import __version__
+from app.api.deps import Services
 from app.api.middleware import RequestContextMiddleware
 from app.api.routes import routers
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.db.session import create_engine, create_session_factory
+from app.services.context import ServiceContext, utc_now
 
 logger = logging.getLogger(__name__)
 
 DESCRIPTION = (
     "Commerce backend for Twiggy Genie: order food from any AI assistant over MCP. "
-    "Operational endpoints only so far."
+    "The user, search, cart and order API. Rules are enforced here, never by a language model."
 )
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, clock: Callable[[], datetime] = utc_now
+) -> FastAPI:
     settings = settings or get_settings()
+    if settings.jwt_secret is None:  # impossible in production: settings validation requires it
+        settings = settings.model_copy(update={"jwt_secret": SecretStr(secrets.token_hex(32))})
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         configure_logging(settings.log_level, settings.secret_values())
         engine = create_engine(settings)  # lazy: does not connect
         app.state.engine = engine
-        app.state.session_factory = create_session_factory(engine)
+        app.state.services = Services.build(
+            ServiceContext(create_session_factory(engine), settings, clock)
+        )
         logger.info(
             "application started",
             extra={

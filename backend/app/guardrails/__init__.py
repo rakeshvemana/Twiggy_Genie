@@ -1,4 +1,4 @@
-"""Deterministic safety policy: diet, allergens, budget, availability, confirmation (Phase 8).
+"""Deterministic policy: pure functions with no I/O and no LLM.
 
-Pure functions with no LLM involvement. Services call these before any state change.
+Services call these before every state change and again at preview and placement.
 """
