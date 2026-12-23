@@ -9,7 +9,7 @@ Package boundaries (see ARCHITECTURE.md):
     schemas/      Pydantic request/response models
     services/     the single authoritative commerce service layer
     guardrails/   deterministic safety policy (diet, allergens, budget)
-    mcp_server/   MCP adapter over `services` (Streamable HTTP)           (Phase 11)
+    mcp_server/   MCP adapter over `services` (Streamable HTTP)
     agent/        LangGraph agent, an MCP *client* of the server          (Phase 13)
 """
 

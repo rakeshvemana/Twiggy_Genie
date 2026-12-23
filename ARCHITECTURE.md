@@ -12,7 +12,7 @@ microservices, queues, caches or vector stores: there is no requirement that jus
 flowchart TB
   subgraph adapters["Adapters (translate protocols, hold no business rules)"]
     API["api/ REST routes [built]"]
-    MCP["mcp_server/ MCP tools [planned P11]"]
+    MCP["mcp_server/ MCP tools [built]"]
     AGENT["agent/ LangGraph [planned P13]"]
   end
   SVC["services/ commerce rules, queries, transactions [built]"]
@@ -54,7 +54,8 @@ Dependency rules (enforced by review; an import-linter check can be added later)
 | `app/core/security.py` | password hashing, tokens, confirmation ids | built |
 | `app/services/` | one class per area; each public method is one database transaction | built |
 | `app/guardrails/` | pure policy functions, no I/O | built |
-| `mcp_server/`, `agent/` | documented placeholders with their contract in each `__init__` docstring | planned |
+| `app/mcp_server/` | `tools.py`: the tools; `endpoint.py`: token check and transport | built |
+| `agent/` | documented placeholder | planned |
 
 ## 3. REST API responsibilities [built]
 
@@ -141,7 +142,7 @@ separate from `profiles.default_budget`. Money is whole rupees, as in the datase
 records the file checksums of every load. `order_previews` also stores the hash of the second,
 high-value confirmation id (migration 0002).
 
-## 6. Authentication and trust boundaries [built; MCP planned P11]
+## 6. Authentication and trust boundaries [built]
 
 ```mermaid
 flowchart LR
@@ -171,6 +172,11 @@ existing users or elevate privileges.
 Passwords are hashed with Argon2. Ten wrong passwords lock an account's login for a few minutes. Tokens
 are signed JWTs that hold only a user id, an expiry and whether an agent holds them. **Agent tokens are
 refused by the REST API**, so the Genie agent can never call the approval endpoint.
+
+The MCP server checks the token on every HTTP request and passes the verified identity to the tools.
+No tool accepts a user id, price, total, diet, allergen or budget. It keeps no sessions, so a restarted
+or sleeping host never breaks a connected assistant. Requests from a browser are accepted only from
+the origins in `CORS_ORIGINS`; the Host header is not checked, because every request needs a token.
 
 ## 7. Deterministic guardrails [built]
 
@@ -219,7 +225,7 @@ depends on who calls, which the adapter decides and the caller cannot:
 |---|---|
 | Genie agent | an approval recorded by the signed-in user for this exact preview |
 | Signed-in user over REST | an approval only for a budget override |
-| External MCP client (P11) | nothing the server can see: the host app's own tool prompt is the only human check. Over budget is always refused |
+| External MCP client | nothing the server can see: the host app's own tool prompt is the only human check. Over budget is always refused |
 
 Above ₹2,000 a signed-in user or external client gets a second confirmation id from the first
 `place_order` call, and only that id places the order. The organisers' tools keep their arguments.
@@ -280,3 +286,4 @@ flowchart LR
 | D15 | Order status computed from stored times | Survives restarts and sleeping hosts; no worker to run |
 | D16 | Two-step `place_order` above ₹2,000 | Works for any MCP client without adding arguments to the contract |
 | D17 | `JWT_SECRET` required in production | A random fallback would log everyone out on every restart |
+| D18 | MCP is stateless with JSON responses | Works on a sleeping or restarted free host, and with 1.x and 2.x clients |
