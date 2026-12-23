@@ -137,8 +137,13 @@ def test_secrets_are_masked_in_repr_and_str() -> None:
 
 def test_docs_enabled_follows_environment_unless_overridden() -> None:
     assert build(app_env="development").docs_enabled is True
-    assert build(app_env="production", database_url="postgresql://u:p@h/db").docs_enabled is False
-    prod = build(app_env="production", database_url="postgresql://u:p@h/db", api_docs_enabled=True)
+    production = {
+        "app_env": "production",
+        "database_url": "postgresql://u:p@h/db",
+        "jwt_secret": SECRET_32,
+    }
+    assert build(**production).docs_enabled is False
+    prod = build(**production, api_docs_enabled=True)
     assert prod.docs_enabled is True
     assert build(api_docs_enabled=False).docs_enabled is False
 
@@ -147,13 +152,13 @@ class TestProductionRules:
     base: ClassVar[dict[str, object]] = {
         "app_env": "production",
         "database_url": "postgresql://u:p@h.example.com/db",
+        "jwt_secret": SECRET_32,
     }
 
-    def test_valid_production_config_needs_no_llm_or_jwt(self) -> None:
+    def test_valid_production_config_needs_no_llm(self) -> None:
         s = build(**self.base)
         assert s.is_production
         assert s.gemini_api_key is None
-        assert s.jwt_secret is None
 
     def test_database_url_required(self) -> None:
         with pytest.raises(ValueError, match="DATABASE_URL is required"):
@@ -170,14 +175,13 @@ class TestProductionRules:
     def test_wildcard_cors_is_allowed_in_development(self) -> None:
         assert build(cors_origins=["*"]).cors_origins == ["*"]
 
-    def test_eval_token_requires_jwt_secret(self) -> None:
+    def test_jwt_secret_required(self) -> None:
         with pytest.raises(ValueError, match="JWT_SECRET is required"):
-            build(**self.base, eval_token_enabled=True)
-        assert build(**self.base, eval_token_enabled=True, jwt_secret=SECRET_32).eval_token_enabled
+            build(**self.base | {"jwt_secret": None})
 
     def test_placeholder_jwt_secret_rejected(self) -> None:
         with pytest.raises(ValueError, match="placeholder"):
-            build(**self.base, jwt_secret="change-me-" + "x" * 30)
+            build(**self.base | {"jwt_secret": "change-me-" + "x" * 30})
 
 
 def test_env_file_locations_cover_project_root_and_backend_dir() -> None:

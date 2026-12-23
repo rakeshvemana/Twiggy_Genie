@@ -1,4 +1,5 @@
-"""The single authoritative commerce service layer (Phase 5+).
+"""The single authoritative commerce service layer.
 
-Both the REST routes and the MCP tools call into this package, so business rules exist once.
+REST routes and MCP tools both call these classes, so business rules exist once. Every public
+method is one transaction: it commits on success and leaves nothing behind on error.
 """

@@ -6,7 +6,7 @@ then `backend/`). Both files are optional, so the same code works on a laptop, i
 
 Secrets use `SecretStr` so they never appear in `repr()`, logs or tracebacks by accident.
 
-Which settings are *used* in Phase 2 and which are *reserved* is documented in the README
+Which settings are *used* today and which are *reserved* is documented in the README
 ("Environment variables"). Reserved settings are still validated now so that a bad value
 fails fast instead of surfacing in a later phase.
 """
@@ -74,22 +74,29 @@ class Settings(BaseSettings):
     db_connect_timeout_seconds: int = Field(default=10, ge=1, le=60)
     db_health_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
 
-    # -- auth (reserved for Phase 5) ---------------------------------------------------
+    # -- auth (used) -------------------------------------------------------------------
+    # Unset outside production: a random per-process secret is used (tokens die on restart).
     jwt_secret: SecretStr | None = None
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = Field(default=60, ge=1, le=60 * 24 * 7)
     eval_token_enabled: bool = False
+    # Long enough that no evaluation run outlives its token.
+    eval_token_expire_minutes: int = Field(default=60 * 24, ge=10, le=60 * 24 * 7)
+    # Across all callers. A safety valve against abuse, far above what an evaluation needs.
+    eval_tokens_per_hour: int = Field(default=1000, ge=1)
 
     # -- LLM (reserved for Phase 13; never required at startup) ------------------------
     llm_provider: Literal["gemini"] = "gemini"
     llm_model: str | None = None
     gemini_api_key: SecretStr | None = None
 
-    # -- commerce policy (reserved for Phases 6-10) ------------------------------------
+    # -- commerce policy (used) ---------------------------------------------------------
     delivery_speed_kmh: float = Field(default=20.0, gt=0, le=120)
     availability_mode: Literal["dataset", "schedule"] = "dataset"
     confirmation_ttl_seconds: int = Field(default=300, ge=30, le=3600)
     high_value_order_threshold: int = Field(default=2000, gt=0)
+    # 1 = real time. Raise it for demos so an order is delivered in seconds.
+    simulator_speed: float = Field(default=1.0, gt=0, le=1000)
 
     # ------------------------------------------------------------------ validators
     @field_validator("cors_origins", mode="before")
@@ -155,8 +162,8 @@ class Settings(BaseSettings):
             self.jwt_secret.get_secret_value()
         ):
             problems.append("JWT_SECRET looks like a placeholder")
-        if self.eval_token_enabled and self.jwt_secret is None:
-            problems.append("JWT_SECRET is required when EVAL_TOKEN_ENABLED=true")
+        if self.jwt_secret is None:
+            problems.append("JWT_SECRET is required in production")
         if problems:
             raise ValueError("; ".join(problems))
         return self

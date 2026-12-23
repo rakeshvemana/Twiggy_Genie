@@ -35,16 +35,16 @@ services:
       # Browser origins allowed to call the API, e.g. https://twiggy-genie.vercel.app
       - key: CORS_ORIGINS
         sync: false
-      # Random 256-bit value generated once by Render (reserved for Phase 5 authentication).
+      # Random 256-bit value generated once by Render.
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_ALGORITHM
         value: HS256
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "60"
-      # Reserved: enabled when the evaluation endpoint exists (Phase 5).
+      # The organisers' tests create their users through POST /api/eval/token.
       - key: EVAL_TOKEN_ENABLED
-        value: "false"
+        value: "true"
       - key: DELIVERY_SPEED_KMH
         value: "20"
       - key: AVAILABILITY_MODE

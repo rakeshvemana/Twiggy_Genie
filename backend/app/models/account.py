@@ -22,6 +22,12 @@ class User(Base):
             "ELSE email IS NOT NULL AND password_hash IS NOT NULL END",
             name="credentials_match_kind",
         ),
+        # Serves the hourly limit on evaluation accounts.
+        Index(
+            "ix_users_evaluation_created_at",
+            "created_at",
+            postgresql_where=text("is_evaluation"),
+        ),
         Index("uq_users_email_lower", text("lower(email)"), unique=True),
     )
 

@@ -45,6 +45,9 @@ services:
       # Special characters in POSTGRES_PASSWORD must be URL-encoded here.
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:-twiggy_local_dev}@db:5432/${POSTGRES_DB:-twiggy}
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      JWT_SECRET: ${JWT_SECRET:-}   # empty = a random secret, so tokens end when the server restarts
+      EVAL_TOKEN_ENABLED: ${EVAL_TOKEN_ENABLED:-true}
+      SIMULATOR_SPEED: ${SIMULATOR_SPEED:-1}
     ports:
       - "8000:8000"
     volumes:
