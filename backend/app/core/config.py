@@ -20,6 +20,7 @@ from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import (
+    AliasChoices,
     Field,
     SecretStr,
     ValidationError,
@@ -61,6 +62,12 @@ class Settings(BaseSettings):
     # None = automatic: enabled everywhere except production. Set explicitly to override.
     api_docs_enabled: bool | None = None
 
+    # The address clients reach this server at. Render sets RENDER_EXTERNAL_URL by itself.
+    public_url: str = Field(
+        default="http://localhost:8000",
+        validation_alias=AliasChoices("PUBLIC_URL", "RENDER_EXTERNAL_URL"),
+    )
+
     # -- CORS (used) -------------------------------------------------------------------
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: list(_DEFAULT_DEV_ORIGINS)
@@ -86,6 +93,8 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr | None = None
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = Field(default=60, ge=1, le=60 * 24 * 7)
+    # For assistants that sign in on our page. When it ends, the user signs in there again.
+    assistant_token_expire_minutes: int = Field(default=60 * 24 * 7, ge=10, le=60 * 24 * 30)
     eval_token_enabled: bool = False
     # Long enough that no evaluation run outlives its token.
     eval_token_expire_minutes: int = Field(default=60 * 24, ge=10, le=60 * 24 * 7)
@@ -134,6 +143,17 @@ class Settings(BaseSettings):
                 raise ValueError(f"invalid CORS origin {origin!r}: must not contain a path")
             cleaned.append(f"{parts.scheme}://{parts.netloc}")
         return cleaned
+
+    @field_validator("public_url")
+    @classmethod
+    def _check_public_url(cls, url: str) -> str:
+        parts = urlsplit(url)
+        local = parts.hostname in {"localhost", "127.0.0.1"}
+        if parts.scheme != "https" and not (local and parts.scheme == "http"):
+            raise ValueError("PUBLIC_URL must start with https:// (http:// only for localhost)")
+        if parts.path not in {"", "/"} or parts.query or parts.fragment or not parts.netloc:
+            raise ValueError("PUBLIC_URL must not contain a path")
+        return f"{parts.scheme}://{parts.netloc}"
 
     @field_validator("cors_origin_regex")
     @classmethod

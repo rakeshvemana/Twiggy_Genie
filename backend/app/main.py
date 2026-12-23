@@ -27,6 +27,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.db.session import create_engine, create_session_factory
 from app.mcp_server import McpEndpoint
+from app.mcp_server.sign_in import sign_in_routes
 from app.services.container import Services
 from app.services.context import ServiceContext, utc_now
 
@@ -117,7 +118,7 @@ def create_app(
 
     for router in routers:
         app.include_router(router)
-    app.router.routes.extend(mcp.routes())
+    app.router.routes.extend([*mcp.routes(), *sign_in_routes(settings)])
     return app
 
 

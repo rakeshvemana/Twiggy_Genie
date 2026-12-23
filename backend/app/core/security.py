@@ -40,6 +40,8 @@ class Identity:
     user_id: uuid.UUID
     # True for tokens minted for the Genie agent. They cannot approve anything or change limits.
     is_agent: bool = False
+    # True for tokens an assistant got through the sign-in page. They work only with the MCP server.
+    is_assistant: bool = False
 
 
 def create_token(settings: Settings, identity: Identity, now: datetime, lifetime: timedelta) -> str:
@@ -51,6 +53,7 @@ def create_token(settings: Settings, identity: Identity, now: datetime, lifetime
         "iat": now,
         "exp": now + lifetime,
         "agent": identity.is_agent,
+        "assistant": identity.is_assistant,
     }
     return jwt.encode(claims, settings.jwt_secret.get_secret_value(), settings.jwt_algorithm)
 
@@ -68,7 +71,12 @@ def read_token(settings: Settings, token: str, now: datetime) -> Identity:
             options={"require": ["exp", "sub", "iss"], "verify_exp": False, "verify_iat": False},
         )
         expired = now.timestamp() >= claims["exp"]
-        identity = Identity(uuid.UUID(claims["sub"]), is_agent=claims.get("agent") is not False)
+        identity = Identity(
+            uuid.UUID(claims["sub"]),
+            is_agent=claims.get("agent") is not False,
+            # Tokens issued before assistants could sign in do not have this claim.
+            is_assistant=claims.get("assistant", False) is not False,
+        )
     except (jwt.InvalidTokenError, ValueError, TypeError):
         raise UnauthorizedError("Invalid access token", code="invalid_token") from None
     if expired:

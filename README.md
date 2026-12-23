@@ -228,6 +228,8 @@ files (project root, then `backend/`). Template: [.env.example](.env.example).
 | `DATABASE_SSL_MODE` | unset | used | remote hosts get `sslmode=require` automatically |
 | `DB_POOL_*`, `DB_CONNECT_TIMEOUT_SECONDS`, `DB_HEALTH_TIMEOUT_SECONDS` | 5/5/10/1800/10/5 | used | pool and timeout tuning |
 | `JWT_SECRET`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES` | unset / HS256 / 60 | used | secret **required in production**, at least 32 characters; if unset in development, a random one is used and tokens end on restart |
+| `PUBLIC_URL` | http://localhost:8000 | used | this server's own address, which the assistants' sign-in page sends them to. Render provides it as `RENDER_EXTERNAL_URL` |
+| `ASSISTANT_TOKEN_EXPIRE_MINUTES` | 10080 | used | how long an assistant stays connected after the sign-in page: 7 days |
 | `EVAL_TOKEN_ENABLED` | false (Compose: true) | used | must be true while the organisers test |
 | `EVAL_TOKEN_EXPIRE_MINUTES`, `EVAL_TOKENS_PER_HOUR` | 1440 / 1000 | used | the hourly limit covers all callers together |
 | `GEMINI_API_KEY` | unset | used | only the chat needs it; everything else runs without it |
@@ -304,9 +306,18 @@ confirmation. How this is enforced: [ARCHITECTURE.md, sections 8 and 9](ARCHITEC
 
 ## Connect an AI assistant (MCP)
 
-The server speaks Streamable HTTP at `/mcp`. Every request needs `Authorization: Bearer <token>`, with
-a token from signup, login or `POST /api/eval/token`. This creates a test user and prints its token,
-which works for 24 hours:
+The server speaks Streamable HTTP at `https://twiggy-genie-api-ttsk.onrender.com/mcp`. There are two
+ways to connect.
+
+**Sign in with Twiggy (OAuth), for ChatGPT and any assistant that asks for a sign-in.** Create an
+account in the web app, add the address above to the assistant as a custom connector or app with OAuth,
+and leave any client id and secret empty. The assistant opens a Twiggy page where you sign in and allow
+it. It stays connected for 7 days, and it cannot approve Genie's orders or change your profile.
+Whether an assistant accepts custom MCP servers that can place orders depends on its plan.
+
+**A pasted token, for Claude and developer tools.** Every request carries `Authorization: Bearer
+<token>`, with a token from signup, login or `POST /api/eval/token`. This creates a test user and prints
+its token, which works for 24 hours:
 
 ```bash
 TOKEN=$(curl -s https://twiggy-genie-api-ttsk.onrender.com/api/eval/token -H 'Content-Type: application/json' \
@@ -321,7 +332,7 @@ echo "$TOKEN"
   `Authorization: Bearer`.
 - **Local stack:** use `http://localhost:8000` instead of the public address.
 
-Assistants that accept only OAuth, such as ChatGPT, cannot connect yet.
+The sign-in was tested with the official MCP client and a real browser, not yet inside ChatGPT.
 
 | Tool | Arguments | What it does |
 |---|---|---|

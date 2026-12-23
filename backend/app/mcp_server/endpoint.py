@@ -18,6 +18,7 @@ from app.mcp_server.tools import build_server
 from app.services.container import Services
 
 MCP_PATH = "/mcp"
+RESOURCE_METADATA_PATH = f"/.well-known/oauth-protected-resource{MCP_PATH}"
 
 
 class McpEndpoint:
@@ -65,7 +66,12 @@ class McpEndpoint:
                 raise UnauthorizedError("Send an access token: Authorization: Bearer <token>")
             identity = await services.accounts.authenticate(token.strip())
         except AppError as error:
-            await app_error_response(error)(scope, receive, send)
+            refused = app_error_response(error)
+            # Tells an assistant without a token where the user can sign in.
+            refused.headers["WWW-Authenticate"] = (
+                f'Bearer resource_metadata="{self._settings.public_url}{RESOURCE_METADATA_PATH}"'
+            )
+            await refused(scope, receive, send)
             return
         request.state.identity = identity
         server = self._genie if identity.is_agent else self._external

@@ -55,7 +55,7 @@ Dependency rules (enforced by review; an import-linter check can be added later)
 | `app/core/security.py` | password hashing, tokens, confirmation ids | built |
 | `app/services/` | one class per area; each public method is one database transaction | built |
 | `app/guardrails/` | pure policy functions, no I/O | built |
-| `app/mcp_server/` | `tools.py`: the tools; `endpoint.py`: token check and transport | built |
+| `app/mcp_server/` | `tools.py`: the tools; `endpoint.py`: token check and transport; `sign_in.py`, `sign_in_page.py`: the OAuth sign-in for assistants | built |
 | `app/agent/` | `graph.py`: the conversation; `tools.py`: its MCP client; `service.py`: turns, approvals, streaming; `memory.py`: saved conversations | built |
 
 ## 3. REST API responsibilities [built]
@@ -172,8 +172,16 @@ prices, allergens, totals and availability always come from the database; every 
 existing users or elevate privileges.
 
 Passwords are hashed with Argon2. Ten wrong passwords lock an account's login for a few minutes. Tokens
-are signed JWTs that hold only a user id, an expiry and whether an agent holds them. **Agent tokens are
-refused by the REST API**, so the Genie agent can never call the approval endpoint.
+are signed JWTs that hold only a user id, an expiry and who holds them: the user, the Genie agent or an
+outside assistant. **Agent and assistant tokens are refused by the REST API**, so neither can call the
+approval endpoint or change the profile.
+
+Assistants that cannot take a pasted token use OAuth 2.1 (`mcp_server/sign_in.py`). The MCP SDK checks
+the protocol: registration, exact redirect addresses, PKCE with S256 and client secrets. Our code shows
+the sign-in page, checks the password with the same lockout as the normal login, and issues a token for
+MCP only. Registrations and sign-in requests are signed and handed to the client, so nothing is stored
+for unknown callers. Codes work once, for 60 seconds, and live in memory, which assumes one server
+process. There are no refresh tokens: after 7 days the user signs in again.
 
 The MCP server checks the token on every HTTP request and passes the verified identity to the tools.
 No tool accepts a user id, price, total or budget, and none can replace the user's diet or allergens.
@@ -312,12 +320,16 @@ flowchart LR
 9. The web app keeps its token in `localStorage`. `frontend/vercel.json` therefore sends a strict
    Content-Security-Policy: only the app's own scripts run, and no site can frame it.
 
+10. Anyone can register an assistant under any name, as OAuth registration allows. The sign-in page
+    therefore shows the host that the user returns to, has no scripts, cannot be framed, and never sends
+    the password to the assistant.
+
 Checked on 2026-12-23: unsigned and altered tokens, missing tokens over REST and MCP, other users' carts,
 orders, previews and chats, oversized bodies, unlisted browser origins, secrets in the git history, and
 known vulnerabilities in both lock files (`pip-audit`, `npm audit`: none). Fixed as a result: the body
 limit, the chat limit for everyone together, and the web app's security headers.
 
-Accepted for this project: a signed-in user's token stays valid until it expires, there is no email
+Accepted for this project: a signed-in user's or assistant's token stays valid until it expires, there is no email
 verification, and the chat limits are counted in memory, so they restart with the server.
 
 ## 12. Decisions log
