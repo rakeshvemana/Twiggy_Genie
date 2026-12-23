@@ -2,7 +2,7 @@
 #
 # STATUS: every field below was checked against Render's published Blueprint spec and validated
 # against Render's JSON schema (https://render.com/schema/render.yaml.json) on 2026-12-23.
-# The live service was created directly, not from this file, and deploys without waiting for CI.
+# The live service was created directly, not from this file. Start its deploys by hand.
 #
 # Secrets are never stored here. `sync: false` makes Render ask for the value in the dashboard.
 # The database is Neon (external), so no Render database is declared.
