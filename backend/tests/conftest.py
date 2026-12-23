@@ -12,14 +12,22 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
+import sys
+import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from typing import Any
 
 import httpx
+import psycopg
 import pytest
+from psycopg import sql
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncConnection
 
-from app.core.config import Settings, get_settings
+from app.core.config import BACKEND_DIR, Settings, get_settings
+from app.db.session import create_engine
 from app.main import create_app
 
 # Every variable Settings can read, plus the Docker Compose ones.
@@ -89,3 +97,61 @@ def postgres_url() -> str:
     if os.environ.get("REQUIRE_POSTGRES") == "1":
         pytest.fail("REQUIRE_POSTGRES=1 but TEST_DATABASE_URL is not set")
     pytest.skip("TEST_DATABASE_URL not set: PostgreSQL integration test NOT run")
+
+
+def run_alembic(*args: str, url: str) -> None:
+    env = {**os.environ, "DATABASE_URL": url}
+    env.pop("MIGRATION_DATABASE_URL", None)
+    subprocess.run(  # noqa: S603 - fixed argv, test-only
+        [sys.executable, "-m", "alembic", *args],
+        cwd=BACKEND_DIR, env=env, check=True, capture_output=True, timeout=60,
+    )  # fmt: skip
+
+
+@contextmanager
+def temporary_database(server_url: str, template: str = "template1") -> Iterator[str]:
+    """Create a uniquely named database next to TEST_DATABASE_URL and drop it afterwards."""
+    name = f"twiggy_test_{uuid.uuid4().hex}"
+    libpq = make_url(server_url).set(drivername="postgresql")
+    with psycopg.connect(libpq.render_as_string(hide_password=False), autocommit=True) as admin:
+        admin.execute(
+            sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+                sql.Identifier(name), sql.Identifier(template)
+            )
+        )
+        try:
+            yield libpq.set(database=name).render_as_string(hide_password=False)
+        finally:
+            admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+@pytest.fixture
+def empty_database(postgres_url: str) -> Iterator[str]:
+    with temporary_database(postgres_url) as url:
+        yield url
+
+
+@pytest.fixture(scope="session")
+def migrated_template() -> Iterator[str | None]:
+    """Migrations run once per session; each test then gets its own fast copy."""
+    server = os.environ.get("TEST_DATABASE_URL")
+    if not server:
+        yield None  # `postgres_url` skips or fails the test
+        return
+    with temporary_database(server) as url:
+        run_alembic("upgrade", "head", url=url)
+        yield make_url(url).database
+
+
+@pytest.fixture
+def migrated_database(postgres_url: str, migrated_template: str) -> Iterator[str]:
+    with temporary_database(postgres_url, migrated_template) as url:
+        yield url
+
+
+@pytest.fixture
+async def connection(migrated_database: str) -> AsyncIterator[AsyncConnection]:
+    engine = create_engine(make_settings(database_url=migrated_database))
+    async with engine.connect() as conn:
+        yield conn
+    await engine.dispose()

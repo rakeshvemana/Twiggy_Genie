@@ -122,12 +122,12 @@ def _alembic(*args: str, url: str) -> subprocess.CompletedProcess[str]:
     )  # fmt: skip
 
 
-def test_alembic_connects_and_reports_no_revisions(postgres_url: str) -> None:
+def test_alembic_connects_and_has_a_single_head(postgres_url: str) -> None:
     current = _alembic("current", url=postgres_url)
     assert current.returncode == 0, current.stderr
     heads = _alembic("heads", url=postgres_url)
     assert heads.returncode == 0, heads.stderr
-    assert heads.stdout.strip() == ""  # Phase 2 ships no migrations
+    assert len(heads.stdout.strip().splitlines()) == 1  # migrations never branch
     assert make_url(postgres_url).password not in (current.stdout + current.stderr)
 
 
