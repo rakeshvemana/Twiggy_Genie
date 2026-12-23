@@ -1,6 +1,6 @@
 # Architecture
 
-Legend: **[built]** exists and is tested. Deployment is configured but nothing is deployed yet.
+Legend: **[built]** exists and is tested. The addresses of the live deployment are in the README.
 
 ## 1. Style: a modular monolith
 
@@ -275,7 +275,7 @@ stateDiagram-v2
 - **Limits.** Eight rounds of tool calls and 120 seconds per turn, one turn at a time per conversation,
   and an hourly number of turns per user. A turn finishes on the server even if the browser disconnects.
 
-## 10. Deployment architecture [config built, not deployed]
+## 10. Deployment architecture [built]
 
 ```mermaid
 flowchart LR
@@ -283,7 +283,7 @@ flowchart LR
   B -->|HTTPS + CORS| RN["Render web service (Docker)<br/>FastAPI: REST, SSE, /mcp"]
   EXT[MCP clients] -->|HTTPS Streamable HTTP| RN
   RN -->|TLS, pooled| N[(Neon PostgreSQL)]
-  GH[GitHub Actions CI] -. "must pass before Render deploys" .-> RN
+  GH[GitHub Actions CI] -. "must pass first when the Blueprint is used" .-> RN
   MIG[Developer machine] -->|"alembic, direct URL"| N
 ```
 
