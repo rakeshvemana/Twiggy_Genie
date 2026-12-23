@@ -50,6 +50,7 @@ services:
       SIMULATOR_SPEED: ${SIMULATOR_SPEED:-1}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}   # empty = everything but the chat works
       LLM_MODEL: ${LLM_MODEL:-}
+      LLM_BACKUP_MODEL: ${LLM_BACKUP_MODEL:-}
     ports:
       - "8000:8000"
     volumes:

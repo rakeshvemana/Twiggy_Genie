@@ -294,7 +294,7 @@ flowchart LR
 - The service is **stateless**: Render free tier sleeps and has an ephemeral disk, so carts, orders,
   confirmations, conversation state and simulator progress live in PostgreSQL only.
 
-## 11. Security assumptions
+## 11. Security review
 
 1. Catalogue text, user text and model output are untrusted. Excluding `description` from
    agent-facing responses removes one channel; backend enforcement covers the rest.
@@ -306,6 +306,19 @@ flowchart LR
 6. `POST /api/eval/token` creates users without a login, as the brief requires. It is limited by an
    hourly cap, 24-hour tokens, isolated non-admin users and an on/off switch to use after judging.
 7. Container: non-root, no credentials baked in, `.dockerignore` excludes `.env` and tests.
+
+8. Limits: 64 KB per request body, ten failed logins per account in five minutes, 60 chat messages an hour per user and 600 for
+   everyone together, because anyone can create an account and the model costs money.
+9. The web app keeps its token in `localStorage`. `frontend/vercel.json` therefore sends a strict
+   Content-Security-Policy: only the app's own scripts run, and no site can frame it.
+
+Checked on 2026-12-23: unsigned and altered tokens, missing tokens over REST and MCP, other users' carts,
+orders, previews and chats, oversized bodies, unlisted browser origins, secrets in the git history, and
+known vulnerabilities in both lock files (`pip-audit`, `npm audit`: none). Fixed as a result: the body
+limit, the chat limit for everyone together, and the web app's security headers.
+
+Accepted for this project: a signed-in user's token stays valid until it expires, there is no email
+verification, and the chat limits are counted in memory, so they restart with the server.
 
 ## 12. Decisions log
 
@@ -330,5 +343,5 @@ flowchart LR
 | D17 | `JWT_SECRET` required in production | A random fallback would log everyone out on every restart |
 | D18 | MCP is stateless with JSON responses | Works on a sleeping or restarted free host, and with 1.x and 2.x clients |
 | D19 | LangGraph creates its own `checkpoint*` tables on first use; Alembic ignores them | The library owns and migrates that schema |
-| D20 | `gemini-3.5-flash-lite` by default, set by `LLM_MODEL` | Fast and cheap with tool calling; to be compared with others in Phase 16 |
+| D20 | `gemini-3.5-flash-lite` by default, set by `LLM_MODEL` | Fast and cheap with tool calling. `gemini-3.1-flash-lite` answers when it cannot |
 | D21 | Genie calls the MCP server in the same process, over its real HTTP interface | Same checks as any client, without a network trip or a second service |

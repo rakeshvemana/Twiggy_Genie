@@ -16,7 +16,7 @@ import os
 import subprocess
 import sys
 import uuid
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime
 from typing import Any
@@ -40,6 +40,7 @@ _ENV_NAMES = [
     "DB_POOL_SIZE", "DB_MAX_OVERFLOW", "DB_POOL_TIMEOUT_SECONDS", "DB_POOL_RECYCLE_SECONDS",
     "DB_CONNECT_TIMEOUT_SECONDS", "DB_HEALTH_TIMEOUT_SECONDS", "JWT_SECRET", "JWT_ALGORITHM",
     "ACCESS_TOKEN_EXPIRE_MINUTES", "EVAL_TOKEN_ENABLED", "LLM_PROVIDER", "LLM_MODEL",
+    "LLM_BACKUP_MODEL",
     "GEMINI_API_KEY", "DELIVERY_SPEED_KMH", "AVAILABILITY_MODE", "CONFIRMATION_TTL_SECONDS",
     "HIGH_VALUE_ORDER_THRESHOLD", "EVAL_TOKEN_EXPIRE_MINUTES", "EVAL_TOKENS_PER_HOUR",
     "SIMULATOR_SPEED", "GENIE_TURNS_PER_HOUR", "PORT",
@@ -111,10 +112,10 @@ async def running_app(
     *,
     raise_app_exceptions: bool = True,
     clock: Callable[[], datetime] = utc_now,
-    model: Any = None,
+    models: Sequence[Any] = (),
 ) -> AsyncIterator[tuple[httpx.AsyncClient, Any]]:
     """Run the app's lifespan and yield an HTTPX client bound to it (no sockets involved)."""
-    app = create_app(settings, clock, model)
+    app = create_app(settings, clock, models)
     transport = httpx.ASGITransport(app=app, raise_app_exceptions=raise_app_exceptions)
     async with (
         _lifespan(app),

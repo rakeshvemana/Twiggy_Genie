@@ -19,7 +19,14 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic import (
+    Field,
+    SecretStr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -89,8 +96,12 @@ class Settings(BaseSettings):
     llm_provider: Literal["gemini"] = "gemini"
     # Any Gemini model with tool calling. The default has the most generous free quota.
     llm_model: str = "gemini-3.5-flash-lite"
+    # Answers when the main model is overloaded or out of quota. Each model has its own quota.
+    llm_backup_model: str = "gemini-3.1-flash-lite"
     gemini_api_key: SecretStr | None = None
     genie_turns_per_hour: int = Field(default=60, ge=1)  # per user; protects the model quota
+    # Everyone together: anyone can sign up, so the limit per user does not cap the bill.
+    genie_total_turns_per_hour: int = Field(default=600, ge=1)
 
     # -- commerce policy (used) ---------------------------------------------------------
     delivery_speed_kmh: float = Field(default=20.0, gt=0, le=120)
@@ -144,11 +155,11 @@ class Settings(BaseSettings):
             )
         return secret
 
-    @field_validator("llm_model", mode="before")
+    @field_validator("llm_model", "llm_backup_model", mode="before")
     @classmethod
-    def _blank_model_is_default(cls, model: Any) -> Any:
+    def _blank_model_is_default(cls, model: Any, info: ValidationInfo) -> Any:
         blank = isinstance(model, str) and not model.strip()
-        return cls.model_fields["llm_model"].default if blank else model
+        return cls.model_fields[str(info.field_name)].default if blank else model
 
     @field_validator("gemini_api_key")
     @classmethod

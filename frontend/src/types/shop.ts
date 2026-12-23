@@ -107,6 +107,7 @@ export type GenieEvent =
   | { type: 'preview'; pending: Pending | null }
   | { type: 'order'; order_id: string }
   | { type: 'error'; code: string; message: string }
+  | { type: 'usage' }
   | { type: 'done' }
 
 export const NEW_PROFILE: Profile = {
