@@ -59,6 +59,7 @@ function fakeBackend(replies: GenieEvent[][], overrides: Record<string, () => Re
     calls.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined })
     const name = path.replace(/^\/genie\/.*/, '/genie')
     const routes: Record<string, () => Response> = {
+      'GET /info': () => Response.json({ name: 'Twiggy Genie', version: '1', environment: 'test' }),
       'POST /auth/signup': () => Response.json({ token: 'token-1' }, { status: 201 }),
       'GET /me': () => Response.json({ id: 'u1', email: 'a@b.co', profile: PROFILE }),
       'GET /cart': () => Response.json(CART),

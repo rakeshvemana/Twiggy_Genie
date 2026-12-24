@@ -42,6 +42,19 @@ interface Options {
 
 /** A sleeping free-tier backend can need about a minute to answer the first request. */
 const TIMEOUT_MS = 75_000
+const RETRY_MS = 3_000
+
+/** While the backend wakes up, some requests fail at once. Reading again is safe, so reads wait for it. */
+async function fetchPatiently(url: string, init: RequestInit & { signal: AbortSignal }): Promise<Response> {
+  for (;;) {
+    try {
+      return await fetch(url, init)
+    } catch (error) {
+      if (init.method !== 'GET' || init.signal.aborted) throw error
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
+    }
+  }
+}
 
 async function send(
   { baseUrl, token, onSignedOut }: Options,
@@ -55,7 +68,7 @@ async function send(
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   let response: Response
   try {
-    response = await fetch(`${baseUrl}${path.startsWith('/api/') ? '' : '/api/v1'}${path}`, {
+    response = await fetchPatiently(`${baseUrl}${path.startsWith('/api/') ? '' : '/api/v1'}${path}`, {
       method,
       headers,
       signal,
@@ -103,12 +116,19 @@ export async function* readEvents(response: Response): AsyncGenerator {
   }
 }
 
+/** Used before the first change, which must not be sent twice. */
+async function serverAwake(baseUrl: string): Promise<void> {
+  await send({ baseUrl }, 'GET', '/info')
+}
+
 export async function signUp(baseUrl: string, email: string, password: string, profile: Profile): Promise<string> {
+  await serverAwake(baseUrl)
   const response = await send({ baseUrl }, 'POST', '/auth/signup', { email, password, profile })
   return ((await response.json()) as { token: string }).token
 }
 
 export async function logIn(baseUrl: string, email: string, password: string): Promise<string> {
+  await serverAwake(baseUrl)
   const response = await send({ baseUrl }, 'POST', '/auth/login', { email, password })
   return ((await response.json()) as { token: string }).token
 }
@@ -116,6 +136,7 @@ export async function logIn(baseUrl: string, email: string, password: string): P
 /** A ready-made account for a first look. It lasts a day and cannot be opened again after logging out. */
 export async function tryDemo(baseUrl: string): Promise<string> {
   const profile = { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 500 }
+  await serverAwake(baseUrl)
   const response = await send({ baseUrl }, 'POST', '/api/eval/token', profile)
   return ((await response.json()) as { token: string }).token
 }

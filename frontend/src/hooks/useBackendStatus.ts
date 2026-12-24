@@ -18,6 +18,9 @@ export interface BackendStatus {
   refresh: () => void
 }
 
+/** A sleeping backend answers after about a minute, so a failed check repeats itself. */
+const RECHECK_MS = 5_000
+
 const LOADING: Probe<never> = { kind: 'loading' }
 
 function describe(error: unknown): string {
@@ -71,6 +74,14 @@ export function useBackendStatus(client: ApiClient): BackendStatus {
     setInfo(LOADING)
     setRun((n) => n + 1)
   }, [])
+
+  useEffect(() => {
+    if (health.kind !== 'error') return
+    const timer = setTimeout(refresh, RECHECK_MS)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [health, refresh])
 
   const loading = health.kind === 'loading' || ready.kind === 'loading' || info.kind === 'loading'
   return { health, ready, info, loading, refresh }

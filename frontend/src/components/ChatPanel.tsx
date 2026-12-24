@@ -9,7 +9,7 @@ import type { Weather } from '../services/weather'
 import type { Order } from '../types/shop'
 import { OrderCard } from './OrderCard'
 import { PreviewCard } from './PreviewCard'
-import { Button, ErrorNote } from './ui'
+import { Button, ErrorNote, WakingNote } from './ui'
 
 function ToolLine({ text, state }: { text: string; state: 'running' | 'done' | 'refused' }) {
   const mark = { running: '…', done: '✓', refused: '!' }[state]
@@ -144,6 +144,7 @@ export function ChatPanel({ genie, weather, city, guestName, ...tracking }: Chat
               </div>
             </div>
           )}
+          {phase === 'loading' && <WakingNote />}
           {items.map((item, index) => (
             <Item key={index} item={item} {...tracking} />
           ))}
