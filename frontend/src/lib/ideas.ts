@@ -1,4 +1,4 @@
-import type { Weather } from '../types/shop'
+import type { Weather } from '../services/weather'
 
 const FOR_WEATHER = {
   rain: 'Something hot and spicy for this rain',
@@ -8,12 +8,12 @@ const FOR_WEATHER = {
 
 /** "24° and raining in Pune", or null when there is nothing worth saying. */
 export function weatherLine({ kind, temperature }: Weather, city: string): string | null {
-  if (!kind || kind === 'mild' || temperature === null) return null
+  if (kind === 'mild') return null
   return `${temperature}°${kind === 'rain' ? ' and raining' : ''} in ${city} right now`
 }
 
 /** Requests to start from, matched to the time of day on the user's device and the city's weather. */
-export function ideasFor(hour: number, weather?: Weather): string[] {
+export function ideasFor(hour: number, weather?: Weather | null): string[] {
   const now =
     hour >= 5 && hour < 11
       ? ['Idli sambar for breakfast', 'A masala dosa, within 30 minutes', 'A light breakfast under ₹250']

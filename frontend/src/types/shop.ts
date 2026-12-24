@@ -63,11 +63,6 @@ export interface RestaurantOption {
   rating: number
 }
 
-export interface Weather {
-  kind: 'rain' | 'hot' | 'cold' | 'mild' | null
-  temperature: number | null
-}
-
 export interface Group {
   id: string
   restaurant_id: string

@@ -5,7 +5,8 @@ import type { ChatItem } from '../lib/chat'
 import { ideasFor, weatherLine } from '../lib/ideas'
 import { hush, speak, spokenReply } from '../lib/speech'
 import type { Shop } from '../services/shop'
-import type { Order, Weather } from '../types/shop'
+import type { Weather } from '../services/weather'
+import type { Order } from '../types/shop'
 import { OrderCard } from './OrderCard'
 import { PreviewCard } from './PreviewCard'
 import { Button, ErrorNote } from './ui'
@@ -58,7 +59,7 @@ function Item({ item, shop, orders, onOrderChange }: { item: ChatItem } & Tracki
 
 interface ChatPanelProps extends Tracking {
   genie: ReturnType<typeof useGenie>
-  weather?: Weather
+  weather: Weather | null
   city?: string
   guestName: (guest: number) => string
 }

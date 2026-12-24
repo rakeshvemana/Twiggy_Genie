@@ -26,8 +26,3 @@ class InfoResponse(BaseModel):
     name: str
     version: str
     environment: str
-
-
-class Weather(BaseModel):
-    kind: Literal["rain", "hot", "cold", "mild"] | None = None
-    temperature: int | None = None

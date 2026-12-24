@@ -44,7 +44,7 @@ _ENV_NAMES = [
     "GEMINI_API_KEY", "DELIVERY_SPEED_KMH", "AVAILABILITY_MODE", "CONFIRMATION_TTL_SECONDS",
     "HIGH_VALUE_ORDER_THRESHOLD", "EVAL_TOKEN_EXPIRE_MINUTES", "EVAL_TOKENS_PER_HOUR",
     "SIMULATOR_SPEED", "GENIE_TURNS_PER_HOUR", "PORT", "PUBLIC_URL", "RENDER_EXTERNAL_URL",
-    "WEATHER_ENABLED", "ASSISTANT_TOKEN_EXPIRE_MINUTES",
+    "ASSISTANT_TOKEN_EXPIRE_MINUTES",
 ]  # fmt: skip
 
 # Nothing listens on port 1: connections are refused immediately (a *real* failure, no mocks).
@@ -73,7 +73,6 @@ def restore_logging() -> Iterator[None]:
 
 def make_settings(**overrides: Any) -> Settings:
     overrides.setdefault("database_url", UNREACHABLE_DB_URL)
-    overrides.setdefault("weather_enabled", False)  # tests never use the network
     return Settings(_env_file=None, **overrides)
 
 

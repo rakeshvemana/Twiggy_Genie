@@ -13,7 +13,8 @@ import { useGenie } from '../hooks/useGenie'
 import { useGroup } from '../hooks/useGroup'
 import { useOrders } from '../hooks/useOrders'
 import { errorText, type Shop } from '../services/shop'
-import type { Account, Cart, Weather } from '../types/shop'
+import { weatherIn, type Weather } from '../services/weather'
+import type { Account, Cart } from '../types/shop'
 
 type Tab = 'chat' | 'cart' | 'orders'
 
@@ -31,7 +32,7 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
   const [editing, setEditing] = useState(false)
   const [tab, setTab] = useState<Tab>('chat')
   const [menuOf, setMenuOf] = useState<string | null>(null)
-  const [weather, setWeather] = useState<Weather>()
+  const [weather, setWeather] = useState<Weather | null>(null)
 
   const refresh = useCallback(() => {
     Promise.all([shop.account(), shop.cart()])
@@ -49,8 +50,8 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
   const { group, refresh: refreshGroup } = useGroup(shop, refresh)
   const city = account?.profile.city
   useEffect(() => {
-    if (city) shop.weather().then(setWeather, () => undefined) // only a nicer greeting
-  }, [shop, city])
+    if (city) void weatherIn(city).then(setWeather)
+  }, [city])
 
   const guestName = (number: number) => group?.guests.find((guest) => guest.number === number)?.name ?? `friend ${number}`
   const settle = () => {
