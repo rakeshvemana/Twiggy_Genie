@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Annotated, Any
 
@@ -33,12 +34,18 @@ def _known_city(value: Any) -> Any:
     return _CITY_NAMES.get(value.strip().lower(), value) if isinstance(value, str) else value
 
 
-def _lowercase(value: Any) -> Any:
-    return value.strip().lower() if isinstance(value, str) else value
+_DIET_NAMES = {str(diet): diet for diet in Diet} | {"vegetarian": Diet.VEG}
+
+
+def _known_diet(value: Any) -> Any:
+    """Accepts "Veg", "non-veg" and "vegetarian" too: the brief itself writes both spellings."""
+    if not isinstance(value, str):
+        return value
+    return _DIET_NAMES.get(re.sub(r"[\s_-]+", "", value.lower()), value)
 
 
 CityName = Annotated[City, BeforeValidator(_known_city)]
-DietName = Annotated[Diet, BeforeValidator(_lowercase)]
+DietName = Annotated[Diet, BeforeValidator(_known_diet)]
 AllergenNames = Annotated[
     list[str], Field(default_factory=list, max_length=30), AfterValidator(normalize_allergens)
 ]

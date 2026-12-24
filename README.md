@@ -63,7 +63,7 @@ browser, follow-up changes, vague and Hinglish requests, missing dishes and rest
 conflict, and attempts to skip approval. The automated tests use a scripted model. On the live
 deployment: signup in the web app, and a search, preview, order and tracking through the public MCP
 address. On 2026-12-24, also live: an order placed through the chat, a request in Hinglish, a refused
-allergen, and a group order by two people. **Not yet verified live:** the microphone.
+allergen, a group order by two people, and a complete order from MCP Inspector. **Not yet verified live:** the microphone.
 
 ## Technology
 
@@ -354,7 +354,12 @@ echo "$TOKEN"
   `Authorization: Bearer`.
 - **Local stack:** use `http://localhost:8000` instead of the public address.
 
-The sign-in was tested with the official MCP client and a real browser, not yet inside ChatGPT.
+**Checked in MCP Inspector 2.20.0** on 2026-12-24, against the live server: signing in through the Twiggy
+page and listing the tools in its web app, and a complete order (search, cart, preview, place, track) in
+its command line. Not yet tested inside ChatGPT. To repeat it, run `npx @modelcontextprotocol/inspector`
+and add the address above.
+
+![MCP Inspector connected to the live Twiggy server](docs/images/mcp-inspector.png)
 
 | Tool | Arguments | What it does |
 |---|---|---|
@@ -504,6 +509,17 @@ Consequences you must plan for (from Render's free-tier documentation):
 
 [`frontend/vercel.json`](frontend/vercel.json) is validated against Vercel's schema. Changing the
 API URL needs only an env var and a rebuild, not a source change.
+
+## Where AI was used
+
+- **In the product:** Gemini runs the Genie chat: it understands the request and picks the tools. It never
+  decides diet, allergens, prices, budget or approval, which are backend code. The MCP server uses no
+  model at all.
+- **To build it:** Claude Code (Claude Opus 5.6) wrote most of the code, tests and documents from phase 3 on,
+  to save time in a short contest. Its commits carry a `Co-Authored-By: Claude` line. The project owner
+  chose the architecture and the safety rules, approved the work in stages, and approved each merge and
+  the deployment.
+- **To check it:** fixed rules grade the evaluations, not a model.
 
 ## Dataset and licensing
 

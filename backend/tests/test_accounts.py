@@ -8,8 +8,10 @@ from typing import Any
 
 import jwt
 import pytest
+from pydantic import ValidationError
 
 from app.core.security import Identity, create_token
+from app.schemas.accounts import EvaluationProfile
 from tests.shop import Caller, Shop, open_shop
 
 pytestmark = pytest.mark.integration
@@ -143,3 +145,17 @@ async def test_evaluation_endpoint_can_be_switched_off(migrated_database: str) -
         shop.app.state.settings.eval_token_enabled = False
         body = {"diet": "veg", "allergens": [], "city": "Pune"}
         assert (await shop.client.post("/api/eval/token", json=body)).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("written", "stored"),
+    [("non-veg", "nonveg"), ("Non Veg", "nonveg"), ("Vegetarian", "veg"), (" JAIN ", "jain")],
+)
+def test_common_spellings_of_a_diet(written: str, stored: str) -> None:
+    body = {"diet": written, "allergens": [], "city": "Pune"}
+    assert EvaluationProfile.model_validate(body).diet == stored
+
+
+def test_an_unknown_diet_is_refused_rather_than_guessed() -> None:
+    with pytest.raises(ValidationError):
+        EvaluationProfile.model_validate({"diet": "keto", "allergens": [], "city": "Pune"})
