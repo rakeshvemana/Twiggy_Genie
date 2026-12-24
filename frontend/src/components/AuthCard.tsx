@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { errorText, logIn, signUp, tryDemo } from '../services/shop'
 import { NEW_PROFILE } from '../types/shop'
 import { ProfileFields } from './ProfileFields'
-import { Button, ErrorNote, Field, inputClass } from './ui'
+import { Button, ErrorNote, Field, WakingNote, inputClass } from './ui'
 
 interface AuthCardProps {
   baseUrl: string
@@ -45,6 +45,11 @@ export function AuthCard({ baseUrl, onSignedIn }: AuthCardProps) {
           Opens a demo in Bengaluru: vegetarian, allergic to peanuts, budget ₹500. You can change all of it.
         </p>
       </div>
+      {working && (
+        <div className="mb-6">
+          <WakingNote />
+        </div>
+      )}
       <h2 id="auth-heading" className="text-xl font-semibold text-stone-900">
         {isNew ? 'Create your account' : 'Log in'}
       </h2>

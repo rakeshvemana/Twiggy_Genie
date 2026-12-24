@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
 const LOOKS = {
   primary: 'bg-orange-700 text-white shadow-sm hover:bg-orange-800 disabled:bg-stone-300 disabled:text-stone-600',
@@ -37,6 +37,27 @@ export function ErrorNote({ children }: { children: ReactNode }) {
   return (
     <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-900">
       {children}
+    </p>
+  )
+}
+
+const SLOW_MS = 3_000
+
+/** Explains a long wait. It stays hidden during a normal one. */
+export function WakingNote() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSlow(true)
+    }, SLOW_MS)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [])
+  if (!slow) return null
+  return (
+    <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      The server is waking up. This can take about a minute, and the page continues by itself.
     </p>
   )
 }
