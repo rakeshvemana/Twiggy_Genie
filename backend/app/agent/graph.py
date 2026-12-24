@@ -63,6 +63,11 @@ ASK_FIRST = (
     "Not removed. The cart has dishes from another restaurant: ask the user whether to replace "
     "them, and wait for their answer."
 )
+OVER_LIMIT = (
+    "The total is ₹{total:,}, above your limit of ₹{limit:,} for this order, so it cannot be "
+    "placed yet. To allow more, press Change next to the order limit in the cart. Or ask me for "
+    "fewer or cheaper dishes."
+)
 NO_ANSWER = "Sorry, I could not work that out. Could you say it another way?"
 
 
@@ -123,11 +128,36 @@ async def think(state: State, runtime: Genie) -> dict[str, Any]:
     return {"messages": [message]}
 
 
-def after_thinking(state: State) -> Literal["act", "approval", "__end__"]:
+def after_thinking(state: State) -> Literal["act", "approval", "over_budget", "__end__"]:
     last = state["messages"][-1]
     if isinstance(last, AIMessage) and last.tool_calls:
         return "act"
-    return "approval" if state.get("pending") else END
+    if state.get("pending"):
+        return "approval"
+    return "over_budget" if _left_over_budget(state["messages"]) else END
+
+
+async def over_budget(state: State, runtime: Genie) -> Command[Literal["approval", "__end__"]]:
+    """The model stopped at a cart over budget. What happens next must not depend on its words.
+
+    Over the usual budget, the user is asked. Over the limit for this order, only they can raise it.
+    """
+    tools = runtime.context.tools
+    cart = (await tools.call("view_cart", {})).data
+    if not cart.get("over_budget"):
+        return Command(goto=END)
+    arguments = with_limits("preview_order", {}, stated_limits(state["messages"]))
+    outcome = await tools.call("preview_order", arguments)
+    if outcome.ok:
+        message = _say(runtime, SHOW_PREVIEW)
+        update = {"messages": [message], "pending": _pending(outcome)}
+        return Command(goto="approval", update=update)
+    if outcome.error_code != "over_budget":
+        return Command(goto=END)
+    text = OVER_LIMIT.format(total=cart["total"], limit=cart["effective_budget"])
+    message = _say(runtime, text)
+    message.additional_kwargs = {"over_limit": True}
+    return Command(goto=END, update={"messages": [message]})
 
 
 async def act(state: State, runtime: Genie) -> dict[str, Any]:
@@ -235,7 +265,7 @@ async def renew(state: State, runtime: Genie) -> Command[Literal["approval", "__
 
 def build_graph(checkpointer: BaseCheckpointSaver[Any]) -> CompiledStateGraph[Any, Any, Any, Any]:
     graph = StateGraph(State, context_schema=TurnContext)
-    for node in (think, act, approval, place, renew):
+    for node in (think, act, approval, over_budget, place, renew):
         graph.add_node(node)
     graph.add_edge(START, "think")
     graph.add_conditional_edges("think", after_thinking)
@@ -338,6 +368,23 @@ def _tool_rounds(messages: list[AnyMessage]) -> int:
             break
         rounds += isinstance(message, AIMessage) and bool(message.tool_calls)
     return rounds
+
+
+def _left_over_budget(messages: list[AnyMessage]) -> bool:
+    """Whether this turn left the cart over budget, or the last one did and it is still open."""
+    turn = max(i for i, message in enumerate(messages) if isinstance(message, HumanMessage))
+    for message in reversed(messages[turn:]):
+        if isinstance(message, ToolMessage) and message.name in CART_TOOLS | {"preview_order"}:
+            return "[over_budget]" in message.text or _is_over_budget(message)
+    return turn > 0 and bool(messages[turn - 1].additional_kwargs.get("over_limit"))
+
+
+def _is_over_budget(message: ToolMessage) -> bool:
+    try:
+        cart = json.loads(message.text)
+    except ValueError:
+        return False
+    return isinstance(cart, dict) and bool(cart.get("over_budget"))
 
 
 def _cart_conflict(messages: list[AnyMessage]) -> bool:

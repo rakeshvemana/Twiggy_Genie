@@ -283,6 +283,10 @@ stateDiagram-v2
 - **Approval.** The graph pauses (`interrupt`) in `approval`. `service.py` shows the steps one at a time:
   budget override if needed, the order, and a second confirmation above ₹2,000. A typed answer counts
   only if the whole message is on a fixed list ("yes", "haan", ...). The model never interprets it.
+- **Over budget.** When the model ends a turn with the cart over budget, the graph takes over
+  (`over_budget`): above the usual budget it shows the approval step, and above the limit set for this
+  order it states the total, the limit and where the user can raise it. Found on the live site, where the
+  model asked for a "yes" that could not work.
 - **Memory.** LangGraph saves each conversation in PostgreSQL under `user id/conversation id`, so users
   cannot reach each other's chats, and a reload or restart continues at the same place. "My usual" reads
   past orders.

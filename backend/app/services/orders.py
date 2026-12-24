@@ -135,7 +135,10 @@ class OrderService:
                 ],
             )
         if quote.spending.exceeds_order_budget:
-            raise _over_budget(quote, "This is the limit the user set for this order.")
+            raise _over_budget(
+                quote,
+                "The user set this limit for this order. Only they can raise it, in the cart.",
+            )
         return quote
 
     # ------------------------------------------------------------------ approval

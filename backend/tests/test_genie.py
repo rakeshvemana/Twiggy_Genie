@@ -291,6 +291,40 @@ async def test_a_cart_emptied_elsewhere_ends_the_preview(chat: Chat) -> None:
     assert turn.pending is None
 
 
+async def test_a_cart_over_the_usual_budget_asks_even_when_the_model_does_not(
+    migrated_database: str,
+) -> None:
+    async with open_chat(migrated_database, budget=300) as chat:
+        turn = await chat.say(
+            "two noodles",
+            use(("add_to_cart", {"dish_id": "D0001", "quantity": 2})),
+            "It is ₹400. Press the order button.",
+        )
+        assert turn.pending["next_step"] == "budget_override"
+        assert "₹400" in (await chat.approve((await chat.approve(turn.pending)).pending)).text
+
+
+async def test_only_the_user_can_go_over_the_limit_for_this_order(chat: Chat) -> None:
+    turn = await chat.say(
+        "two noodles under 300",
+        use(("set_order_budget", {"amount": 300})),
+        use(("add_to_cart", {"dish_id": "D0001", "quantity": 2})),
+        "Here is your preview. Shall I order it?",  # there is none
+    )
+    assert turn.pending is None
+    assert "₹400, above your limit of ₹300" in turn.text
+    again = await chat.say("yes, order it", "Press the order button.")
+    assert "above your limit of ₹300" in again.text
+    assert await chat.orders() == []
+
+    await chat.user.ok("PUT", "/cart/budget", {"amount": 400})  # the user, in the cart
+    done = await chat.say("done", use(("preview_order", {})))
+    assert done.pending["preview"]["total"] == 400
+
+    await chat.act({"type": "dismiss"})
+    assert "limit" not in (await chat.say("thanks", "You are welcome.")).text
+
+
 # ------------------------------------------------------------------ a misbehaving model
 async def test_the_model_cannot_place_an_order(chat: Chat) -> None:
     await chat.order()
