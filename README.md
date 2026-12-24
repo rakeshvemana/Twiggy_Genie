@@ -63,7 +63,8 @@ browser, follow-up changes, vague and Hinglish requests, missing dishes and rest
 conflict, and attempts to skip approval. The automated tests use a scripted model. On the live
 deployment: signup in the web app, and a search, preview, order and tracking through the public MCP
 address. On 2026-12-24, also live: an order placed through the chat, a request in Hinglish, a refused
-allergen, a group order by two people, and a complete order from MCP Inspector. **Not yet verified live:** the microphone.
+allergen, a group order by two people, complete orders from MCP Inspector and from a Claude
+chat, and voice ordering with a real microphone in Chrome.
 
 ## Technology
 
@@ -360,6 +361,12 @@ its command line. Not yet tested inside ChatGPT. To repeat it, run `npx @modelco
 and add the address above.
 
 ![MCP Inspector connected to the live Twiggy server](docs/images/mcp-inspector.png)
+
+**Checked in Claude** on 2026-12-24, connected through the Twiggy sign-in: it found a dish for the request
+below, showed the order, waited for a "yes" and placed it. The first preview had expired by then, so
+Claude had to make a new one. The delivery address is cut out of the picture.
+
+![A Claude chat that orders food through Twiggy](docs/images/claude-order.png)
 
 | Tool | Arguments | What it does |
 |---|---|---|
