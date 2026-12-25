@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
+import { cuisineDish } from '../lib/photos'
 import { errorText, type Shop } from '../services/shop'
 import type { RestaurantOption } from '../types/shop'
-import { Button, ErrorNote, Field, inputClass } from './ui'
+import { DishPhoto } from './DishPhoto'
+import { Button, ErrorNote } from './ui'
+
+const FIRST = 5
 
 interface StartCartProps {
   shop: Shop
@@ -12,27 +16,21 @@ interface StartCartProps {
 /** For an empty cart: pick a restaurant by hand, alone or with friends. */
 export function StartCart({ shop, onOpenMenu, onStarted }: StartCartProps) {
   const [options, setOptions] = useState<RestaurantOption[]>([])
-  const [chosen, setChosen] = useState('')
+  const [all, setAll] = useState(false)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    shop.restaurants().then(
-      (found) => {
-        setOptions(found)
-        setChosen((now) => now || (found[0]?.id ?? ''))
-      },
-      (reason: unknown) => {
-        setError(errorText(reason))
-      },
-    )
+    shop.restaurants().then(setOptions, (reason: unknown) => {
+      setError(errorText(reason))
+    })
   }, [shop])
 
-  async function start(): Promise<void> {
+  async function start(restaurantId: string): Promise<void> {
     setWorking(true)
     setError(null)
     try {
-      await shop.startGroup(chosen)
+      await shop.startGroup(restaurantId)
       onStarted()
     } catch (reason) {
       setError(errorText(reason))
@@ -42,45 +40,54 @@ export function StartCart({ shop, onOpenMenu, onStarted }: StartCartProps) {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-stone-600">Your cart is empty. Tell Genie what you feel like eating, or choose here.</p>
+      <p className="text-sm text-stone-600">Your cart is empty. Tell Genie what you feel like eating, or pick a restaurant.</p>
       {error && <ErrorNote>{error}</ErrorNote>}
-      {options.length > 0 && (
-        <>
-          <Field label="Restaurant">
-            <select
-              className={inputClass}
-              value={chosen}
-              onChange={(e) => {
-                setChosen(e.target.value)
-              }}
-            >
-              {options.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name} · {option.cuisine} · {option.rating}★
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              look="secondary"
-              onClick={() => {
-                onOpenMenu(chosen)
-              }}
-            >
-              See the menu
-            </Button>
-            <Button
-              look="secondary"
-              disabled={working}
-              onClick={() => {
-                void start()
-              }}
-            >
-              Order with friends
-            </Button>
-          </div>
-        </>
+      <ul className="space-y-2">
+        {(all ? options : options.slice(0, FIRST)).map((option) => (
+          <li key={option.id} className="flex items-center gap-3 rounded-2xl p-2 ring-1 ring-stone-200">
+            <DishPhoto name={cuisineDish(option.cuisine)} className="size-18 rounded-xl" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium text-stone-900">{option.name}</p>
+              <p className="text-xs text-stone-600">
+                {option.cuisine} · {option.rating}★
+              </p>
+              <div className="mt-1.5 flex gap-1">
+                <Button
+                  look="soft"
+                  className="min-h-9 py-1"
+                  aria-label={`See the menu of ${option.name}`}
+                  onClick={() => {
+                    onOpenMenu(option.id)
+                  }}
+                >
+                  Menu
+                </Button>
+                <Button
+                  look="quiet"
+                  className="min-h-9 px-3 py-1"
+                  aria-label={`Order from ${option.name} with friends`}
+                  disabled={working}
+                  onClick={() => {
+                    void start(option.id)
+                  }}
+                >
+                  With friends
+                </Button>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {!all && options.length > FIRST && (
+        <Button
+          look="secondary"
+          className="w-full"
+          onClick={() => {
+            setAll(true)
+          }}
+        >
+          Show all {options.length} restaurants
+        </Button>
       )}
     </div>
   )

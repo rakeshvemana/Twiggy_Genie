@@ -70,8 +70,8 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
   const only = (name: Tab) => (tab === name ? '' : 'max-lg:hidden')
 
   return (
-    <div className="flex h-dvh flex-col bg-white text-stone-800">
-      <header className="flex items-center justify-between gap-2 border-b border-stone-200 px-4 py-2.5 sm:px-6">
+    <div className="flex h-dvh flex-col bg-stone-50 text-stone-800">
+      <header className="flex items-center justify-between gap-2 border-b border-stone-200 bg-white px-4 py-2.5 sm:px-6">
         <Logo compact />
         <div className="flex items-center">
           {account && (
@@ -98,7 +98,7 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
         </div>
       </header>
 
-      <nav aria-label="Sections" className="grid grid-cols-3 border-b border-stone-200 lg:hidden">
+      <nav aria-label="Sections" className="grid grid-cols-3 border-b border-stone-200 bg-white lg:hidden">
         {tabs.map(([name, label]) => (
           <button
             key={name}
@@ -119,7 +119,7 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
           <ChatPanel genie={genie} shop={shop} orders={orders} onOrderChange={follow} weather={weather} city={city} guestName={guestName} />
         </section>
         <aside
-          className={`min-h-0 overflow-y-auto border-stone-200 p-5 max-lg:flex-1 lg:w-96 lg:border-l ${tab === 'chat' ? 'max-lg:hidden' : ''}`}
+          className={`min-h-0 overflow-y-auto border-stone-200 bg-white p-5 max-lg:flex-1 lg:w-104 lg:border-l ${tab === 'chat' ? 'max-lg:hidden' : ''}`}
         >
           {error && <ErrorNote>{error}</ErrorNote>}
           <section aria-label="Cart" className={only('cart')}>

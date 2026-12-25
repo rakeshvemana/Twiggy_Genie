@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { rupees } from '../lib/format'
 import type { MenuDish } from '../types/shop'
-import { Button, inputClass } from './ui'
+import { DishPhoto } from './DishPhoto'
+import { Button, Quantity, inputClass } from './ui'
 
 interface DishMenuProps {
   dishes: MenuDish[]
@@ -50,15 +51,19 @@ export function DishMenu({ dishes, chosen, max, disabled, onQuantity }: DishMenu
           Hide the {blocked} {blocked === 1 ? 'dish' : 'dishes'} that do not fit
         </label>
       )}
-      <ul className="mt-3 divide-y divide-stone-200">
+      <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         {found.map((dish) => {
           const quantity = chosen[dish.id] ?? 0
           return (
-            <li key={dish.id} className="flex items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <p className={`text-sm font-medium ${dish.allowed ? 'text-stone-900' : 'text-stone-500'}`}>{dish.name}</p>
+            <li
+              key={dish.id}
+              className={`flex flex-col overflow-hidden rounded-2xl bg-white ring-1 ${quantity > 0 ? 'ring-2 ring-orange-700' : 'ring-stone-200'}`}
+            >
+              <DishPhoto name={dish.name} className={`aspect-4/3 w-full ${dish.allowed ? '' : 'opacity-50 grayscale'}`} />
+              <div className="flex flex-1 flex-col p-3">
+                <p className={`text-sm font-semibold ${dish.allowed ? 'text-stone-900' : 'text-stone-500'}`}>{dish.name}</p>
                 <p className="mt-0.5 text-xs text-stone-600">
-                  {rupees(dish.price)} · spice {dish.spice_level} of 5
+                  spice {dish.spice_level} of 5
                   {dish.allergens.length > 0 && ` · ${dish.allergens.join(', ').replaceAll('_', ' ')}`}
                 </p>
                 {dish.problems.map((problem) => (
@@ -66,48 +71,34 @@ export function DishMenu({ dishes, chosen, max, disabled, onQuantity }: DishMenu
                     Not for you: {problem}
                   </p>
                 ))}
-              </div>
-              {quantity > 0 ? (
-                <div className="flex shrink-0 items-center">
-                  <Button
-                    look="secondary"
-                    className="size-10 px-0"
-                    aria-label={`One less ${dish.name}`}
-                    disabled={disabled}
-                    onClick={() => {
-                      onQuantity(dish, quantity - 1)
-                    }}
-                  >
-                    −
-                  </Button>
-                  <span className="w-8 text-center text-sm tabular-nums">{quantity}</span>
-                  <Button
-                    look="secondary"
-                    className="size-10 px-0"
-                    aria-label={`One more ${dish.name}`}
-                    disabled={disabled || quantity >= max}
-                    onClick={() => {
-                      onQuantity(dish, quantity + 1)
-                    }}
-                  >
-                    +
-                  </Button>
+                <div className="mt-auto flex min-h-13 flex-wrap items-end justify-between gap-1 pt-2">
+                  <span className="py-2 text-sm font-semibold text-stone-900 tabular-nums">{rupees(dish.price)}</span>
+                  {quantity > 0 ? (
+                    <Quantity
+                      name={dish.name}
+                      quantity={quantity}
+                      max={max}
+                      disabled={disabled}
+                      onChange={(next) => {
+                        onQuantity(dish, next)
+                      }}
+                    />
+                  ) : (
+                    dish.allowed && (
+                      <Button
+                        look="soft"
+                        aria-label={`Add ${dish.name}`}
+                        disabled={disabled}
+                        onClick={() => {
+                          onQuantity(dish, 1)
+                        }}
+                      >
+                        Add
+                      </Button>
+                    )
+                  )}
                 </div>
-              ) : (
-                dish.allowed && (
-                  <Button
-                    look="secondary"
-                    className="shrink-0"
-                    aria-label={`Add ${dish.name}`}
-                    disabled={disabled}
-                    onClick={() => {
-                      onQuantity(dish, 1)
-                    }}
-                  >
-                    Add
-                  </Button>
-                )
-              )}
+              </div>
             </li>
           )
         })}

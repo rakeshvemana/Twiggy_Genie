@@ -2,7 +2,8 @@ import { useState, type ReactNode, type SyntheticEvent } from 'react'
 import { rupees } from '../lib/format'
 import { errorText, type Shop } from '../services/shop'
 import type { Cart } from '../types/shop'
-import { Button, ErrorNote, inputClass } from './ui'
+import { DishPhoto } from './DishPhoto'
+import { Button, ErrorNote, Quantity, inputClass } from './ui'
 
 const MAX_QUANTITY = 20
 
@@ -55,68 +56,53 @@ export function CartPanel({ shop, cart, locked, empty, guestName, avoid, onChang
           {!cart.restaurant.accepting_orders && <ErrorNote>This restaurant is closed right now.</ErrorNote>}
           <ul className="divide-y divide-stone-200">
             {cart.items.map((item) => (
-              <li key={`${item.guest ?? 0} ${item.dish_id}`} className="py-3 first:pt-0">
-                <div className="flex justify-between gap-3 text-sm">
-                  <span className="font-medium text-stone-900">{item.name}</span>
-                  <span className="tabular-nums">{rupees(item.line_total)}</span>
+              <li key={`${item.guest ?? 0} ${item.dish_id}`} className="flex gap-3 py-3 first:pt-0">
+                <DishPhoto name={item.name} className="size-16 rounded-xl" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between gap-3 text-sm">
+                    <span className="font-medium text-stone-900">{item.name}</span>
+                    <span className="font-medium tabular-nums">{rupees(item.line_total)}</span>
+                  </div>
+                  {item.problems.map((problem) => (
+                    <p key={problem} className="mt-1 text-xs text-rose-800">
+                      {problem}
+                    </p>
+                  ))}
+                  {item.guest ? (
+                    <p className="mt-1 text-xs text-stone-600">
+                      {item.quantity} for {guestName(item.guest)}
+                      {item.allergens.some((allergen) => avoid.includes(allergen)) && (
+                        <strong className="block font-medium text-amber-800">
+                          Contains {item.allergens.filter((a) => avoid.includes(a)).join(', ').replaceAll('_', ' ')}, which
+                          you avoid. Keep it apart.
+                        </strong>
+                      )}
+                    </p>
+                  ) : (
+                    <div className="mt-1.5 flex items-center justify-between">
+                      <Quantity
+                        name={item.name}
+                        quantity={item.quantity}
+                        max={MAX_QUANTITY}
+                        disabled={disabled}
+                        onChange={(next) => {
+                          void change(() => (next > 0 ? shop.setQuantity(item.dish_id, next) : shop.removeDish(item.dish_id)))
+                        }}
+                      />
+                      <Button
+                        look="quiet"
+                        className="-mr-3 px-3"
+                        aria-label={`Remove ${item.name}`}
+                        disabled={disabled}
+                        onClick={() => {
+                          void change(() => shop.removeDish(item.dish_id))
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                {item.problems.map((problem) => (
-                  <p key={problem} className="mt-1 text-xs text-rose-800">
-                    {problem}
-                  </p>
-                ))}
-                {item.guest ? (
-                  <p className="mt-1 text-xs text-stone-600">
-                    {item.quantity} for {guestName(item.guest)}
-                    {item.allergens.some((allergen) => avoid.includes(allergen)) && (
-                      <strong className="block font-medium text-amber-800">
-                        Contains {item.allergens.filter((a) => avoid.includes(a)).join(', ').replaceAll('_', ' ')}, which you
-                        avoid. Keep it apart.
-                      </strong>
-                    )}
-                  </p>
-                ) : (
-                <div className="mt-2 flex items-center gap-1">
-                  <Button
-                    look="secondary"
-                    className="size-10 px-0"
-                    aria-label={`One less ${item.name}`}
-                    disabled={disabled}
-                    onClick={() => {
-                      void change(() =>
-                        item.quantity > 1
-                          ? shop.setQuantity(item.dish_id, item.quantity - 1)
-                          : shop.removeDish(item.dish_id),
-                      )
-                    }}
-                  >
-                    −
-                  </Button>
-                  <span className="w-8 text-center text-sm tabular-nums">{item.quantity}</span>
-                  <Button
-                    look="secondary"
-                    className="size-10 px-0"
-                    aria-label={`One more ${item.name}`}
-                    disabled={disabled || item.quantity >= MAX_QUANTITY}
-                    onClick={() => {
-                      void change(() => shop.setQuantity(item.dish_id, item.quantity + 1))
-                    }}
-                  >
-                    +
-                  </Button>
-                  <Button
-                    look="quiet"
-                    className="ml-auto"
-                    aria-label={`Remove ${item.name}`}
-                    disabled={disabled}
-                    onClick={() => {
-                      void change(() => shop.removeDish(item.dish_id))
-                    }}
-                  >
-                    Remove
-                  </Button>
-                </div>
-                )}
               </li>
             ))}
           </ul>

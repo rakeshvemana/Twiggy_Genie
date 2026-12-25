@@ -66,6 +66,9 @@ address. On 2026-12-24, also live: an order placed through the chat, a request i
 allergen, a group order by two people, complete orders from MCP Inspector and from a Claude
 chat, and voice ordering with a real microphone in Chrome.
 
+The dish photos show the kind of dish, not a restaurant's own plate. They come from Wikimedia Commons, with
+authors and licences in `frontend/public/photo-credits.html`.
+
 ## Technology
 
 | Area | Choice (pinned in lock files) |
