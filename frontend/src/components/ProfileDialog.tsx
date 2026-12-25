@@ -39,7 +39,7 @@ export function ProfileDialog({ shop, account, onSaved, onClose }: ProfileDialog
       ref={dialog}
       onClose={onClose}
       aria-labelledby="profile-heading"
-      className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-2xl p-6 shadow-xl backdrop:bg-stone-900/40"
+      className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-[2rem] p-6 shadow-2xl backdrop:bg-leaf-950/60"
     >
       <h2 id="profile-heading" className="text-xl font-semibold text-stone-900">
         Your profile

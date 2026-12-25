@@ -1,21 +1,26 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
+/** `call` is for the main step of a screen, such as placing the order. */
 const LOOKS = {
-  primary: 'bg-orange-700 text-white shadow-sm hover:bg-orange-800 disabled:bg-stone-300 disabled:text-stone-600',
+  call: 'bg-turmeric-400 text-leaf-950 shadow-sm hover:bg-turmeric-300 disabled:bg-stone-200 disabled:text-stone-500',
+  primary: 'bg-leaf-700 text-white shadow-sm hover:bg-leaf-800 disabled:bg-stone-300 disabled:text-stone-600',
   secondary: 'bg-white text-stone-800 ring-1 ring-inset ring-stone-300 hover:bg-stone-50 disabled:text-stone-400',
-  soft: 'bg-orange-50 text-orange-800 hover:bg-orange-100 disabled:bg-stone-100 disabled:text-stone-400',
+  soft: 'bg-leaf-50 text-leaf-800 hover:bg-leaf-100 disabled:bg-stone-100 disabled:text-stone-400',
+  onDark: 'text-white hover:bg-white/15 focus-visible:outline-turmeric-400 disabled:text-white/50',
   quiet: 'text-stone-600 hover:bg-stone-100 hover:text-stone-900 disabled:text-stone-400',
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   look?: keyof typeof LOOKS
+  /** For the one button that a screen is about. */
+  big?: boolean
 }
 
-export function Button({ look = 'primary', className = '', type = 'button', ...rest }: ButtonProps) {
+export function Button({ look = 'primary', big = false, className = '', type = 'button', ...rest }: ButtonProps) {
   return (
     <button
       type={type}
-      className={`inline-flex min-h-10 items-center justify-center rounded-full px-4 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 disabled:cursor-not-allowed ${LOOKS[look]} ${className}`}
+      className={`inline-flex items-center justify-center rounded-full font-semibold ${big ? 'min-h-13 px-6 py-3 text-base' : 'min-h-10 px-4 py-2 text-sm'} transition active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-700 disabled:cursor-not-allowed ${LOOKS[look]} ${className}`}
       {...rest}
     />
   )
@@ -34,7 +39,7 @@ export function Quantity({ name, quantity, max, disabled, onChange }: QuantityPr
   const step = (by: 1 | -1) => (
     <button
       type="button"
-      className="size-9 rounded-full text-lg leading-none font-semibold text-orange-800 transition hover:bg-orange-100 focus-visible:outline-2 focus-visible:outline-orange-700 disabled:cursor-not-allowed disabled:text-stone-400"
+      className="size-9 rounded-full text-lg leading-none font-semibold text-leaf-800 transition hover:bg-leaf-100 focus-visible:outline-2 focus-visible:outline-leaf-700 disabled:cursor-not-allowed disabled:text-stone-400"
       aria-label={`One ${by > 0 ? 'more' : 'less'} ${name}`}
       disabled={disabled || (by > 0 && quantity >= max)}
       onClick={() => {
@@ -45,7 +50,7 @@ export function Quantity({ name, quantity, max, disabled, onChange }: QuantityPr
     </button>
   )
   return (
-    <div className="flex shrink-0 items-center rounded-full bg-orange-50">
+    <div className="flex shrink-0 items-center rounded-full bg-leaf-50">
       {step(-1)}
       <span className="min-w-6 text-center text-sm font-semibold tabular-nums">{quantity}</span>
       {step(1)}
@@ -64,11 +69,11 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export const inputClass =
-  'mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-base font-normal text-stone-900 focus:border-orange-700 focus:outline-2 focus:outline-orange-700 sm:text-sm'
+  'mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-base font-normal text-stone-900 focus:border-leaf-700 focus:outline-2 focus:outline-leaf-700 sm:text-sm'
 
 export function ErrorNote({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-900">
+    <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-900">
       {children}
     </p>
   )
@@ -89,7 +94,7 @@ export function WakingNote() {
   }, [])
   if (!slow) return null
   return (
-    <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+    <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
       The server is waking up. This can take about a minute, and the page continues by itself.
     </p>
   )

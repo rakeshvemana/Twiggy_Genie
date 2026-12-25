@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AuthCard } from './components/AuthCard'
+import { AuthCard, type AuthMode } from './components/AuthCard'
 import { Logo } from './components/Logo'
+import { TryDemo } from './components/TryDemo'
 import { forgetConversation } from './hooks/useGenie'
 import { loadConfig, type AppConfig } from './lib/config'
 import { groupInHash } from './lib/group'
@@ -35,6 +36,7 @@ function SignedIn({ baseUrl, token, onLogOut }: { baseUrl: string; token: string
 
 export default function App() {
   const [token, setToken] = useState(() => readStored(TOKEN_KEY))
+  const [authMode, setAuthMode] = useState<AuthMode>('signup')
   const [groupId, setGroupId] = useState(() => groupInHash(location.hash))
   useEffect(() => {
     const follow = () => {
@@ -65,15 +67,18 @@ export default function App() {
   const { apiBaseUrl } = loaded.config
   if (groupId) return <GroupPage key={groupId} baseUrl={apiBaseUrl} groupId={groupId} />
   if (token) return <SignedIn baseUrl={apiBaseUrl} token={token} onLogOut={logOut} />
+  const signIn = (issued: string) => {
+    store(TOKEN_KEY, issued)
+    setToken(issued)
+  }
   return (
-    <LandingPage client={client} config={loaded.config}>
-      <AuthCard
-        baseUrl={apiBaseUrl}
-        onSignedIn={(issued) => {
-          store(TOKEN_KEY, issued)
-          setToken(issued)
-        }}
-      />
+    <LandingPage
+      client={client}
+      config={loaded.config}
+      demo={<TryDemo baseUrl={apiBaseUrl} onSignedIn={signIn} />}
+      onAccount={setAuthMode}
+    >
+      <AuthCard baseUrl={apiBaseUrl} mode={authMode} onMode={setAuthMode} onSignedIn={signIn} />
     </LandingPage>
   )
 }

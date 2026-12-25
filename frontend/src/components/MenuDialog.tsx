@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { rupees } from '../lib/format'
 import { errorText, type Shop } from '../services/shop'
 import type { Cart, Menu, MenuDish } from '../types/shop'
 import { DishMenu } from './DishMenu'
@@ -53,17 +54,24 @@ export function MenuDialog({ shop, restaurantId, cart, onChange, onClose }: Menu
       ref={dialog}
       onClose={onClose}
       aria-labelledby="menu-heading"
-      className="m-auto max-h-[90dvh] w-[min(56rem,calc(100vw-1.5rem))] rounded-3xl px-4 pb-6 sm:px-6 shadow-xl backdrop:bg-stone-900/40"
+      className="m-auto max-h-[90dvh] w-[min(56rem,calc(100vw-1.5rem))] rounded-[2rem] bg-page px-4 pb-6 text-stone-800 shadow-2xl backdrop:bg-leaf-950/60 sm:px-6"
     >
-      <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-3 bg-white px-4 py-4 sm:-mx-6 sm:px-6">
-        <h2 id="menu-heading" className="text-xl font-semibold text-stone-900">
-          {menu?.restaurant.name ?? 'Menu'}
-        </h2>
-        <Button onClick={onClose}>
+      <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-3 bg-leaf-900 px-4 py-4 text-white sm:-mx-6 sm:px-6">
+        <div className="min-w-0">
+          <h2 id="menu-heading" className="truncate text-2xl font-bold">
+            {menu?.restaurant.name ?? 'Menu'}
+          </h2>
+          {cart && cart.items.length > 0 && (
+            <p role="status" className="text-sm text-leaf-100 tabular-nums">
+              Your cart: {rupees(cart.total)}
+            </p>
+          )}
+        </div>
+        <Button look="call" onClick={onClose}>
           Done
         </Button>
       </div>
-      <div className="space-y-3">
+      <div className="space-y-3 pt-4">
         {error && <ErrorNote>{error}</ErrorNote>}
         {!menu && !error && <p className="text-sm text-stone-500">Loading the menu…</p>}
         {menu && (

@@ -44,16 +44,16 @@ export function StartCart({ shop, onOpenMenu, onStarted }: StartCartProps) {
       {error && <ErrorNote>{error}</ErrorNote>}
       <ul className="space-y-2">
         {(all ? options : options.slice(0, FIRST)).map((option) => (
-          <li key={option.id} className="flex items-center gap-3 rounded-2xl p-2 ring-1 ring-stone-200">
-            <DishPhoto name={cuisineDish(option.cuisine)} className="size-18 rounded-xl" />
+          <li key={option.id} className="flex items-center gap-3 rounded-3xl bg-page p-2 transition hover:bg-leaf-50">
+            <DishPhoto name={cuisineDish(option.cuisine)} className="size-20 rounded-2xl" />
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-stone-900">{option.name}</p>
+              <p className="truncate font-semibold text-stone-900">{option.name}</p>
               <p className="text-xs text-stone-600">
                 {option.cuisine} · {option.rating}★
               </p>
               <div className="mt-1.5 flex gap-1">
                 <Button
-                  look="soft"
+                  look="secondary"
                   className="min-h-9 py-1"
                   aria-label={`See the menu of ${option.name}`}
                   onClick={() => {

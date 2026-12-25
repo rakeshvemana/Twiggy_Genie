@@ -212,7 +212,7 @@ describe('App', () => {
     const backend = fakeBackend([])
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'One more Veg Noodles' }))
-    expect(await screen.findByText('12')).toBeInTheDocument()
+    expect(await within(screen.getByRole('region', { name: 'Cart' })).findByText('12')).toBeInTheDocument()
     expect(backend.calls.at(-1)).toEqual({ method: 'PUT', path: '/cart/items/D1', body: { quantity: 12 } })
   })
 

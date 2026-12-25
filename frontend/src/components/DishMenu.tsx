@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { rupees } from '../lib/format'
 import type { MenuDish } from '../types/shop'
 import { DishPhoto } from './DishPhoto'
+import { Icon } from './Icon'
 import { Button, Quantity, inputClass } from './ui'
 
 interface DishMenuProps {
@@ -42,7 +43,7 @@ export function DishMenu({ dishes, chosen, max, disabled, onQuantity }: DishMenu
         <label className="mt-3 flex items-center gap-2 text-sm text-stone-700">
           <input
             type="checkbox"
-            className="size-4 accent-orange-700"
+            className="size-4 accent-leaf-700"
             checked={safeOnly}
             onChange={(e) => {
               setSafeOnly(e.target.checked)
@@ -57,22 +58,30 @@ export function DishMenu({ dishes, chosen, max, disabled, onQuantity }: DishMenu
           return (
             <li
               key={dish.id}
-              className={`flex flex-col overflow-hidden rounded-2xl bg-white ring-1 ${quantity > 0 ? 'ring-2 ring-orange-700' : 'ring-stone-200'}`}
+              className={`flex flex-col group overflow-hidden rounded-3xl bg-white transition hover:shadow-lg ${quantity > 0 ? 'ring-3 ring-turmeric-400' : 'ring-1 ring-stone-200'}`}
             >
               <DishPhoto name={dish.name} className={`aspect-4/3 w-full ${dish.allowed ? '' : 'opacity-50 grayscale'}`} />
               <div className="flex flex-1 flex-col p-3">
                 <p className={`text-sm font-semibold ${dish.allowed ? 'text-stone-900' : 'text-stone-500'}`}>{dish.name}</p>
-                <p className="mt-0.5 text-xs text-stone-600">
-                  spice {dish.spice_level} of 5
-                  {dish.allergens.length > 0 && ` · ${dish.allergens.join(', ').replaceAll('_', ' ')}`}
+                <p className="mt-1 flex items-center" role="img" aria-label={`Spice ${dish.spice_level} of 5`}>
+                  {[1, 2, 3, 4, 5].map((level) => (
+                    <Icon
+                      key={level}
+                      name="chilli"
+                      className={`size-4 ${level <= dish.spice_level ? 'text-red-600' : 'text-stone-300'}`}
+                    />
+                  ))}
                 </p>
+                {dish.allergens.length > 0 && (
+                  <p className="mt-1 text-xs text-stone-600">Contains {dish.allergens.join(', ').replaceAll('_', ' ')}</p>
+                )}
                 {dish.problems.map((problem) => (
                   <p key={problem} className="mt-1 text-xs font-medium text-rose-800">
                     Not for you: {problem}
                   </p>
                 ))}
                 <div className="mt-auto flex min-h-13 flex-wrap items-end justify-between gap-1 pt-2">
-                  <span className="py-2 text-sm font-semibold text-stone-900 tabular-nums">{rupees(dish.price)}</span>
+                  <span className="py-2 text-base font-bold text-stone-900 tabular-nums">{rupees(dish.price)}</span>
                   {quantity > 0 ? (
                     <Quantity
                       name={dish.name}

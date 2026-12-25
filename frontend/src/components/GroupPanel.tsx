@@ -42,7 +42,7 @@ export function GroupPanel({ shop, group, onChange }: GroupPanelProps) {
   }
 
   return (
-    <section aria-label="Group order" className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
+    <section aria-label="Group order" className="rounded-2xl border border-leaf-200 bg-leaf-50 p-4">
       <h3 className="font-semibold text-stone-900">Ordering with friends</h3>
       <p className="mt-1 text-sm text-stone-700">
         Friends add dishes from {group.restaurant_name} without an account. Each dish is checked against that friend’s
@@ -74,7 +74,7 @@ export function GroupPanel({ shop, group, onChange }: GroupPanelProps) {
           href={`https://wa.me/?text=${encodeURIComponent(invitation)}`}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex min-h-10 items-center rounded-lg bg-white px-4 py-2 text-sm font-semibold text-stone-800 ring-1 ring-stone-300 ring-inset hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700"
+          className="inline-flex min-h-10 items-center rounded-full bg-white px-4 py-2 text-sm font-semibold text-stone-800 ring-1 ring-stone-300 ring-inset hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-700"
         >
           Send on WhatsApp
         </a>
@@ -83,7 +83,7 @@ export function GroupPanel({ shop, group, onChange }: GroupPanelProps) {
       {group.guests.length === 0 ? (
         <p className="mt-4 text-sm text-stone-700">Nobody has joined yet.</p>
       ) : (
-        <ul className="mt-4 divide-y divide-orange-200" aria-label="Friends">
+        <ul className="mt-4 divide-y divide-leaf-200" aria-label="Friends">
           {group.guests.map((guest) => (
             <li key={guest.id} className="flex items-center justify-between gap-2 py-2 text-sm">
               <span className="min-w-0 truncate font-medium text-stone-900">{guest.name}</span>

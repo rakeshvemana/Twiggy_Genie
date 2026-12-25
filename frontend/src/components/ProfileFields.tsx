@@ -95,7 +95,7 @@ function AllergyFields({ allergens, onChange }: { allergens: Allergen[]; onChang
         {(Object.entries(ALLERGENS) as [Allergen, string][]).map(([value, label]) => (
           <label
             key={value}
-            className="cursor-pointer rounded-full px-3 py-1.5 text-sm ring-1 ring-inset ring-stone-300 select-none has-checked:bg-orange-700 has-checked:text-white has-checked:ring-orange-700 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-orange-700"
+            className="cursor-pointer rounded-full px-3 py-1.5 text-sm ring-1 ring-inset ring-stone-300 select-none has-checked:bg-leaf-700 has-checked:text-white has-checked:ring-leaf-700 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-leaf-700"
           >
             <input
               type="checkbox"

@@ -52,12 +52,12 @@ export function CartPanel({ shop, cart, locked, empty, guestName, avoid, onChang
         empty
       ) : (
         <>
-          <p className="font-semibold text-stone-900">{cart.restaurant.name}</p>
+          <p className="font-display text-lg font-bold text-stone-900">{cart.restaurant.name}</p>
           {!cart.restaurant.accepting_orders && <ErrorNote>This restaurant is closed right now.</ErrorNote>}
           <ul className="divide-y divide-stone-200">
             {cart.items.map((item) => (
               <li key={`${item.guest ?? 0} ${item.dish_id}`} className="flex gap-3 py-3 first:pt-0">
-                <DishPhoto name={item.name} className="size-16 rounded-xl" />
+                <DishPhoto name={item.name} className="size-18 rounded-2xl" />
                 <div className="min-w-0 flex-1">
                   <div className="flex justify-between gap-3 text-sm">
                     <span className="font-medium text-stone-900">{item.name}</span>
@@ -106,14 +106,14 @@ export function CartPanel({ shop, cart, locked, empty, guestName, avoid, onChang
               </li>
             ))}
           </ul>
-          <p className="flex justify-between border-t border-stone-200 pt-3 font-semibold text-stone-900">
+          <p className="flex justify-between border-t-2 border-dashed border-stone-200 pt-4 text-lg font-bold text-stone-900">
             <span>Total</span>
             <span className="tabular-nums">{rupees(cart.total)}</span>
           </p>
         </>
       )}
 
-      <div className="rounded-xl bg-stone-50 p-3 text-sm">
+      <div className="rounded-2xl bg-page p-3 text-sm">
         {limit === null ? (
           <div className="flex items-center justify-between gap-2">
             <p className={cart.over_budget ? 'font-medium text-rose-800' : 'text-stone-700'}>

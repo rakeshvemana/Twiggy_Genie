@@ -14,7 +14,7 @@ export function DishPhoto({ name, className = '' }: DishPhotoProps) {
   ) : (
     <span
       aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center bg-orange-100 text-xl font-semibold text-orange-800 ${className}`}
+      className={`flex shrink-0 items-center justify-center bg-leaf-100 text-xl font-semibold text-leaf-800 ${className}`}
     >
       {name.charAt(0)}
     </span>
