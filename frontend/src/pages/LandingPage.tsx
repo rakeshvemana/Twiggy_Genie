@@ -1,11 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { AuthMode } from '../components/AuthCard'
+import { CopyRow } from '../components/CopyRow'
 import { DishPhoto } from '../components/DishPhoto'
 import { Icon, type IconName } from '../components/Icon'
 import { Logo, LogoMark } from '../components/Logo'
 import { StatusCard, type Tone } from '../components/StatusCard'
 import { useBackendStatus } from '../hooks/useBackendStatus'
-import { Button } from '../components/ui'
 import type { AppConfig } from '../lib/config'
 import type { ApiClient } from '../services/api'
 
@@ -123,7 +123,6 @@ function DishStrip() {
 }
 
 function ConnectAssistant({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false)
   return (
     <section aria-labelledby="connect-heading" className="mx-auto max-w-6xl px-5 py-14 sm:px-8">
       <div className="grid items-center gap-8 rounded-[2rem] bg-turmeric-400 p-7 text-leaf-950 sm:p-12 lg:grid-cols-2">
@@ -132,25 +131,18 @@ function ConnectAssistant({ url }: { url: string }) {
             Already use Claude? Order from there.
           </h2>
           <p className="mt-3 text-lg">
-            Add this address as a custom connector, sign in with your Twiggy account, and ask for food. It works with
-            any assistant that supports MCP.
+            Twiggy works inside any assistant that supports MCP. Try a real order over MCP, or connect your own
+            assistant.
           </p>
         </div>
-        <div className="flex gap-2 rounded-3xl bg-white p-2 pl-5 max-sm:flex-col max-sm:p-4 sm:items-center">
-          <code className="min-w-0 flex-1 font-mono text-sm break-all">{url}</code>
-          <Button
-            onClick={() => {
-              void navigator.clipboard.writeText(url).then(
-                () => {
-                  setCopied(true)
-                },
-                () => undefined, // The address stays on screen to copy by hand.
-              )
-            }}
+        <div className="space-y-4">
+          <CopyRow text={url} label="Copy address" />
+          <a
+            href="#connect"
+            className="inline-flex min-h-13 items-center rounded-full bg-leaf-900 px-6 text-base font-semibold text-white transition hover:bg-leaf-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-900 max-sm:w-full max-sm:justify-center"
           >
-            <Icon name={copied ? 'check' : 'copy'} className="mr-2 size-4" />
-            {copied ? 'Copied' : 'Copy address'}
-          </Button>
+            Connect your AI
+          </a>
         </div>
       </div>
     </section>

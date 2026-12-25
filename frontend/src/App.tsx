@@ -6,6 +6,7 @@ import { forgetConversation } from './hooks/useGenie'
 import { loadConfig, type AppConfig } from './lib/config'
 import { groupInHash } from './lib/group'
 import { readStored, store } from './lib/storage'
+import { ConnectPage } from './pages/ConnectPage'
 import { GroupPage } from './pages/GroupPage'
 import { LandingPage } from './pages/LandingPage'
 import { OrderingPage } from './pages/OrderingPage'
@@ -37,10 +38,12 @@ function SignedIn({ baseUrl, token, onLogOut }: { baseUrl: string; token: string
 export default function App() {
   const [token, setToken] = useState(() => readStored(TOKEN_KEY))
   const [authMode, setAuthMode] = useState<AuthMode>('signup')
-  const [groupId, setGroupId] = useState(() => groupInHash(location.hash))
+  const [hash, setHash] = useState(location.hash)
+  const groupId = groupInHash(hash)
   useEffect(() => {
     const follow = () => {
-      setGroupId(groupInHash(location.hash))
+      setHash(location.hash)
+      window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', follow)
     return () => {
@@ -66,6 +69,7 @@ export default function App() {
   }
   const { apiBaseUrl } = loaded.config
   if (groupId) return <GroupPage key={groupId} baseUrl={apiBaseUrl} groupId={groupId} />
+  if (hash === '#connect') return <ConnectPage baseUrl={apiBaseUrl} />
   if (token) return <SignedIn baseUrl={apiBaseUrl} token={token} onLogOut={logOut} />
   const signIn = (issued: string) => {
     store(TOKEN_KEY, issued)
