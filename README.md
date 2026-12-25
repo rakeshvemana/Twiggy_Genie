@@ -20,32 +20,40 @@ and a reproducible evaluation of the 40 official sample intents.
 | MCP server | `https://twiggy-genie-api-ttsk.onrender.com/mcp` |
 | API and Swagger page | https://twiggy-genie-api-ttsk.onrender.com/docs |
 
-The backend runs on a free plan that sleeps after 15 idle minutes, so the first request can take about a
-minute. To use the MCP server, see [Connect an AI assistant](#connect-an-ai-assistant-mcp).
+**Test logins**
+
+| To test | How |
+|---|---|
+| Web app, one tap | *Try it without an account* on the first page |
+| Web app, with a login | Email `judge@example.com`, password `TwiggyJudge2026` |
+| MCP server or API | `POST /api/eval/token` with a profile returns a token for a fresh user: see [Connect an AI assistant](#connect-an-ai-assistant-mcp) |
+
+The login is a shared public demo account (vegetarian, allergic to peanuts, Bengaluru, budget ₹500), so its
+cart and orders may show what others did. The demo button and the token endpoint always create a new user.
+
+The backend is on a free plan that sleeps after 15 idle minutes. A scheduled visit every 5 minutes keeps it
+awake; if it is ever asleep, the first request takes about a minute.
 
 ## Current status
 
-| Phase | Scope | Status |
+**Features of the brief**
+
+| Item | Status | Where |
 |---|---|---|
-| 1 | Dataset exploration and validation | Done: [docs/DATASET_ANALYSIS.md](docs/DATASET_ANALYSIS.md) |
-| 2 | Project initialisation, dev environment, deployment foundation | Done |
-| 3 | Database schema and migration | Done: [ARCHITECTURE.md, section 5](ARCHITECTURE.md#5-data-model-built) |
-| 4 | Dataset ingestion | Done: see [Load the catalogue](#load-the-catalogue) |
-| 5 | Accounts, login, profiles, evaluation tokens | Done |
-| 6 | Restaurant search, menus, arrival times | Done |
-| 7 | Cart | Done |
-| 8 | Guardrails | Done: [ARCHITECTURE.md, section 7](ARCHITECTURE.md#7-deterministic-guardrails-built) |
-| 9 | Order preview, confirmation, approvals | Done: [ARCHITECTURE.md, section 8](ARCHITECTURE.md#8-confirmation-and-approval-built) |
-| 10 | Orders and the delivery simulator | Done |
-| 11 | MCP server at `/mcp` | Done: see [Connect an AI assistant](#connect-an-ai-assistant-mcp) |
-| 12 | MCP tests with real clients | Done |
-| 13 | Genie agent (LangGraph) | Done, checked with real Gemini: see [Chat with Genie](#chat-with-genie) |
-| 14 | Multi-turn chat and approvals | Done, checked with real Gemini |
-| 15 | Web app: signup, profile, chat, cart, live orders | Done |
-| 16 | Evaluation on the 40 official requests and 15 attacks | Done: [Evaluation results](#evaluation-results) |
-| 17 | Bonus: group orders by link, voice ordering, Hinglish, suggestions by time of day and weather | Done: see [Order with friends](#order-with-friends) and [Chat with Genie](#chat-with-genie) |
-| 18 | Deployment | Live: see [Live demo](#live-demo) and [Deployment](#deployment) |
-| 19 | Security review | Done: [ARCHITECTURE.md, section 11](ARCHITECTURE.md#11-security-review) |
+| M1 Accounts and profile | Done, live | [API](#api), [data model](ARCHITECTURE.md#5-data-model-built) |
+| M2 Commerce API, arrival times, order lifecycle | Done, live | [API](#api) |
+| M3 MCP server | Done, live. Orders placed from Claude and MCP Inspector | [Connect an AI assistant](#connect-an-ai-assistant-mcp) |
+| M4 Genie agent | Done, live | [Chat with Genie](#chat-with-genie) |
+| M5 Guardrails in code | Done, live | [ARCHITECTURE.md, section 7](ARCHITECTURE.md#7-deterministic-guardrails-built) |
+| M6 Evaluations | Done: all 40 requests and 15 attacks | [Evaluation results](#evaluation-results) |
+| G1 Streaming replies with visible tool calls | Done, live | [Chat with Genie](#chat-with-genie) |
+| G2 Memory of past orders | Done, live: ask for "my usual" | `recent_orders` in the agent |
+| G3 Live order tracking in the chat | Done, live, over server-sent events | `/api/v1/order-events` |
+| Bonus: voice in and out | Done, live. Tested in Chrome | [Chat with Genie](#chat-with-genie) |
+| Bonus: Hinglish | Done, live | [Chat with Genie](#chat-with-genie) |
+| Bonus: group orders by link | Done, live | [Order with friends](#order-with-friends) |
+| Bonus: suggestions by time of day and weather | Done, live | [Chat with Genie](#chat-with-genie) |
+| Not done | ChatGPT is not tested. There are no real payments or couriers | [Known limitations](#known-limitations) |
 
 What exists today: the complete commerce backend over REST, from signup to a delivered order, with
 every safety rule enforced in the backend; the same features as MCP tools for AI assistants; the Genie
@@ -496,7 +504,7 @@ Consequences you must plan for (from Render's free-tier documentation):
 
 - **Spin-down:** a free web service sleeps after **15 minutes** without traffic and takes about a
   **minute** to wake. A hackathon evaluator hitting `/mcp` or `/api/eval/token` cold may time out.
-  Before the evaluation window use a paid instance, or keep it warm.
+  The live service is kept awake by a cron-job.org job that opens `/health` every 5 minutes.
 - **Ephemeral filesystem:** local files vanish on every restart, redeploy or spin-down.
 - **Therefore all state lives in PostgreSQL**: carts, orders, confirmations, conversation state and
   the delivery simulator's progress must be persisted. The simulator must advance orders from
@@ -520,16 +528,25 @@ Consequences you must plan for (from Render's free-tier documentation):
 [`frontend/vercel.json`](frontend/vercel.json) is validated against Vercel's schema. Changing the
 API URL needs only an env var and a rebuild, not a source change.
 
-## Where AI was used
+## AI usage log
 
 - **In the product:** Gemini runs the Genie chat: it understands the request and picks the tools. It never
   decides diet, allergens, prices, budget or approval, which are backend code. The MCP server uses no
   model at all.
-- **To build it:** Claude Code (Claude Opus 5.6) wrote most of the code, tests and documents from phase 3 on,
+- **To build it:** Claude Code (Claude Opus 5.6) wrote most of the code, tests and documents from the database on,
   to save time in a short contest. Its commits carry a `Co-Authored-By: Claude` line. The project owner
   chose the architecture and the safety rules, approved the work in stages, and approved each merge and
   the deployment.
 - **To check it:** fixed rules grade the evaluations, not a model.
+
+What Claude Code wrote, by date. Each pull request says what was checked.
+
+| Date | Work | Pull requests |
+|---|---|---|
+| 23 Dec | Database, ingestion, accounts, search, cart, guardrails, previews, orders | [#1](https://github.com/rakeshvemana/Twiggy_Genie/pull/1), [#2](https://github.com/rakeshvemana/Twiggy_Genie/pull/2) |
+| 23 Dec | MCP server, Genie agent, web app, fixes after trying real Gemini | [#3](https://github.com/rakeshvemana/Twiggy_Genie/pull/3) to [#6](https://github.com/rakeshvemana/Twiggy_Genie/pull/6) |
+| 24 Dec | Sign in with Twiggy for assistants, stricter diet words, group orders, demo, weather, limit and wake-up fixes | [#7](https://github.com/rakeshvemana/Twiggy_Genie/pull/7) to [#13](https://github.com/rakeshvemana/Twiggy_Genie/pull/13) |
+| 25 Dec | Food photos, new design, this log | [#14](https://github.com/rakeshvemana/Twiggy_Genie/pull/14), [#15](https://github.com/rakeshvemana/Twiggy_Genie/pull/15) |
 
 ## Dataset and licensing
 
@@ -549,4 +566,4 @@ deployed image does not need the files. Phase 1's derived analysis (reports, doc
 - An address is stored as text only. Without coordinates, distance is measured from the city centre.
 - Genie runs one turn per conversation at a time, tracked in memory, so it assumes one server process.
 - `/ready` creates a pooled connection on first use; the first call after a cold Neon wake-up is slower.
-- Render free tier sleeps; see above.
+- The free Render plan sleeps without visits. The scheduled visit prevents that, but it is a second free service.

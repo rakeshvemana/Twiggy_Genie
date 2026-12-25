@@ -351,7 +351,21 @@ limit, the chat limit for everyone together, and the web app's security headers.
 Accepted for this project: a signed-in user's or assistant's token stays valid until it expires, there is no email
 verification, and the chat limits are counted in memory, so they restart with the server.
 
-## 12. Decisions log
+## 12. Trade-offs and decisions
+
+The choices that cost something:
+
+| Choice | What it gives | What it costs |
+|---|---|---|
+| One process for API, MCP and agent | One set of rules, one deployment, no network between the parts | They scale and fail together |
+| Confirmation id checked in code | No model or client can order without a preview | One more call per order, and an id expires after 5 minutes |
+| Budget is a hard stop over MCP | An assistant cannot talk its way past it | The user must raise the limit in the web app |
+| `is_open` alone decides if a restaurant is open | Follows the dataset, so tests give the same result at any hour | `open_hours` is ignored unless `AVAILABILITY_MODE=schedule` |
+| Order status computed from the clock | Survives restarts, needs no worker | Progress is simulated: nothing real can speed an order up or delay it |
+| Small, fast Gemini model | Quick, cheap answers | It misses a wording rule now and then, so safety never depends on it |
+| Free hosting | No cost | Sleeps without visits, one server, limited model requests a day |
+
+All decisions:
 
 | # | Decision | Reason |
 |---|---|---|
