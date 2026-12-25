@@ -1,5 +1,6 @@
 import { rupees } from '../lib/format'
 import type { Pending, Step } from '../types/shop'
+import { DishPhoto } from './DishPhoto'
 import { Button } from './ui'
 
 function question(step: Step, { preview }: Pending): { ask: string; button: string } {
@@ -32,7 +33,7 @@ export function PreviewCard({ pending, disabled, guestName, onApprove, onDismiss
   return (
     <section
       aria-label="Order preview"
-      className="rounded-2xl border-2 border-orange-700 bg-white p-4 shadow-sm sm:p-5"
+      className="rounded-2xl bg-white p-4 shadow-md ring-2 ring-orange-700 sm:p-5"
     >
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="font-semibold text-stone-900">{preview.restaurant_name}</h3>
@@ -42,10 +43,11 @@ export function PreviewCard({ pending, disabled, guestName, onApprove, onDismiss
           </span>
         )}
       </div>
-      <ul className="mt-3 space-y-1 text-sm text-stone-700">
+      <ul className="mt-3 space-y-2 text-sm text-stone-700">
         {preview.items.map((item) => (
-          <li key={`${item.guest ?? 0} ${item.dish_id}`} className="flex justify-between gap-3">
-            <span>
+          <li key={`${item.guest ?? 0} ${item.dish_id}`} className="flex items-center gap-3">
+            <DishPhoto name={item.name} className="size-14 rounded-xl" />
+            <span className="min-w-0 flex-1">
               {item.quantity} × {item.name}
               {item.guest && <span className="text-stone-500"> for {guestName?.(item.guest) ?? `friend ${item.guest}`}</span>}
             </span>

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { DishPhoto } from '../components/DishPhoto'
 import { Logo } from '../components/Logo'
 import { StatusCard, type Tone } from '../components/StatusCard'
 import { useBackendStatus } from '../hooks/useBackendStatus'
@@ -11,6 +12,15 @@ interface LandingPageProps {
   /** The signup and login form. */
   children?: ReactNode
 }
+
+const SHOWCASE = [
+  'Masala Dosa',
+  'Paneer Butter Masala',
+  'Hyderabadi Chicken Biryani',
+  'Pani Puri',
+  'Veg Hakka Noodles',
+  'Gulab Jamun',
+]
 
 function ErrorText({ message }: { message: string }) {
   return <p>{message}. Check that the backend is running and that CORS allows this origin.</p>
@@ -52,6 +62,14 @@ export function LandingPage({ client, config, children }: LandingPageProps) {
               confirmed order, through our own assistant or any MCP-compatible one. Dietary rules, allergens and
               budgets are enforced by the backend, never left to a language model.
             </p>
+            <ul className="mt-8 grid max-w-2xl grid-cols-3 gap-3" aria-label="On the menu">
+              {SHOWCASE.map((dish) => (
+                <li key={dish} className="text-xs font-medium text-stone-700 max-lg:nth-[n+4]:hidden sm:text-sm">
+                  <DishPhoto name={dish} className="mb-1.5 aspect-4/3 w-full rounded-2xl" />
+                  {dish}
+                </li>
+              ))}
+            </ul>
           </div>
           {children}
         </section>
@@ -65,7 +83,7 @@ export function LandingPage({ client, config, children }: LandingPageProps) {
               type="button"
               onClick={refresh}
               disabled={loading}
-              className="inline-flex items-center rounded-lg bg-orange-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
+              className="inline-flex items-center rounded-full bg-orange-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-700 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
             >
               {loading ? 'Checking…' : 'Retry'}
             </button>
@@ -129,7 +147,10 @@ export function LandingPage({ client, config, children }: LandingPageProps) {
       </main>
 
       <footer className="border-t border-stone-200 py-6 text-center text-xs text-stone-500">
-        A demo with synthetic restaurants. No real food is ordered and nothing is charged.
+        A demo with synthetic restaurants. No real food is ordered and nothing is charged.{' '}
+        <a className="underline underline-offset-2" href="/photo-credits.html">
+          Photo credits
+        </a>
       </footer>
     </div>
   )

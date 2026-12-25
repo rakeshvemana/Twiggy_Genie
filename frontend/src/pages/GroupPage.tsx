@@ -94,7 +94,7 @@ export function GroupPage({ baseUrl, groupId }: GroupPageProps) {
 
   return (
     <div className="min-h-dvh bg-gradient-to-b from-orange-50 via-white to-white text-stone-800">
-      <main className="mx-auto max-w-xl px-5 py-6 pb-32">
+      <main className="mx-auto max-w-3xl px-5 py-6 pb-32">
         <Logo />
         {info && (
           <>

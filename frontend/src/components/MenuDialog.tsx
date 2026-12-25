@@ -53,17 +53,17 @@ export function MenuDialog({ shop, restaurantId, cart, onChange, onClose }: Menu
       ref={dialog}
       onClose={onClose}
       aria-labelledby="menu-heading"
-      className="m-auto max-h-[85dvh] w-[min(36rem,calc(100vw-2rem))] rounded-2xl p-6 shadow-xl backdrop:bg-stone-900/40"
+      className="m-auto max-h-[90dvh] w-[min(56rem,calc(100vw-1.5rem))] rounded-3xl px-4 pb-6 sm:px-6 shadow-xl backdrop:bg-stone-900/40"
     >
-      <div className="flex items-center justify-between gap-3">
+      <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-3 bg-white px-4 py-4 sm:-mx-6 sm:px-6">
         <h2 id="menu-heading" className="text-xl font-semibold text-stone-900">
           {menu?.restaurant.name ?? 'Menu'}
         </h2>
-        <Button look="secondary" onClick={onClose}>
+        <Button onClick={onClose}>
           Done
         </Button>
       </div>
-      <div className="mt-4 space-y-3">
+      <div className="space-y-3">
         {error && <ErrorNote>{error}</ErrorNote>}
         {!menu && !error && <p className="text-sm text-stone-500">Loading the menu…</p>}
         {menu && (

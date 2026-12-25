@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { clockTime, rupees } from '../lib/format'
 import { errorText, type Shop } from '../services/shop'
 import { STATUS_TEXT, type Order, type OrderStatus } from '../types/shop'
+import { DishPhoto } from './DishPhoto'
 import { Button, ErrorNote } from './ui'
 
 const STAGES: OrderStatus[] = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']
@@ -34,13 +35,18 @@ export function OrderCard({ shop, order, onChange }: OrderCardProps) {
 
   return (
     <article className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm" data-testid="order">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-semibold text-stone-900">{order.restaurant_name}</h3>
-        <span className="tabular-nums text-stone-900">{rupees(order.total)}</span>
+      <div className="flex gap-3">
+        {order.items[0] && <DishPhoto name={order.items[0].name} className="size-14 rounded-xl" />}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="font-semibold text-stone-900">{order.restaurant_name}</h3>
+            <span className="font-medium text-stone-900 tabular-nums">{rupees(order.total)}</span>
+          </div>
+          <p className="mt-0.5 text-sm text-stone-600">
+            {order.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}
+          </p>
+        </div>
       </div>
-      <p className="mt-1 text-sm text-stone-600">
-        {order.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}
-      </p>
       {!cancelled && (
         <div className="mt-3 grid grid-cols-5 gap-1" aria-hidden="true">
           {STAGES.map((status, index) => (
