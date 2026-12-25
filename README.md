@@ -340,6 +340,9 @@ model. *Try it without an account* on the first page opens a ready-made demo use
 
 ## Connect an AI assistant (MCP)
 
+The web app has a [Connect your AI](https://twiggy-genie-ruddy-omega.vercel.app/#connect) page. It runs a real order over
+MCP one tool call at a time, including a refused made-up confirmation id, and creates test tokens.
+
 The server speaks Streamable HTTP at `https://twiggy-genie-api-ttsk.onrender.com/mcp`. There are two
 ways to connect.
 

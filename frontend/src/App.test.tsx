@@ -382,4 +382,38 @@ describe('App', () => {
     await screen.findByLabelText('Message to Genie')
     expect(screen.queryByRole('button', { name: 'Speak to Genie' })).not.toBeInTheDocument()
   })
+
+  it('shows a real order over MCP, and that a made-up confirmation id is refused', async () => {
+    location.hash = '#connect'
+    const asked: { name: string; arguments: Record<string, unknown> }[] = []
+    const answers = [
+      { structuredContent: { restaurants: [{ name: 'Noodle House', matching_dishes: [{ id: 'D1', name: 'Veg Noodles', price: 200, eta_minutes: 20 }] }] } },
+      { structuredContent: { total: 200 } },
+      { isError: true, content: [{ text: 'Error executing tool place_order: [invalid_confirmation] Preview the order first.' }] },
+      { structuredContent: { total: 200, confirmation_id: 'c-1' } },
+      { structuredContent: { status: 'placed' } },
+    ]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>((input, init) => {
+        const path = new URL(requestUrl(input)).pathname
+        if (path === '/api/eval/token') return Promise.resolve(Response.json({ token: 't' }))
+        if (path !== '/mcp') return Promise.resolve(Response.json({}))
+        asked.push((JSON.parse(init?.body as string) as { params: (typeof asked)[number] }).params)
+        return Promise.resolve(Response.json({ result: answers.shift() }))
+      }),
+    )
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: /^Find something spicy/ }))
+    expect(await screen.findByText(/Veg Noodles from Noodle House: ₹200/)).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Add it to the cart' }))
+    await user.click(await screen.findByRole('button', { name: /^Try to cheat/ }))
+    expect(await screen.findByText(/Preview the order first/)).toHaveTextContent('Refused by the server.')
+    await user.click(await screen.findByRole('button', { name: 'Preview the order' }))
+    await user.click(await screen.findByRole('button', { name: /^The user says yes/ }))
+    expect(await screen.findByText('That was a complete order over MCP.')).toBeInTheDocument()
+    expect(asked.at(1)).toEqual({ name: 'add_to_cart', arguments: { dish_id: 'D1', quantity: 1 } })
+    expect(asked.at(-1)).toEqual({ name: 'place_order', arguments: { confirmation_id: 'c-1' } })
+  })
 })

@@ -77,9 +77,16 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
               Delivering in {account.profile.city}
             </span>
           )}
+          <a
+            href="#connect"
+            className="inline-flex min-h-10 items-center rounded-full px-3 text-sm font-semibold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-turmeric-400"
+          >
+            <Icon name="plug" className="mr-1.5 size-4" />
+            Connect your AI
+          </a>
           <Button look="onDark" className="px-3" disabled={genie.phase === 'busy'} onClick={genie.startOver}>
-            <Icon name="plus" className="mr-1.5 size-4" />
-            New chat
+            <Icon name="plus" className="size-4 sm:mr-1.5" />
+            <span className="max-sm:sr-only">New chat</span>
           </Button>
           <Button
             look="onDark"
@@ -89,8 +96,8 @@ export function OrderingPage({ shop, onLogOut }: OrderingPageProps) {
               setEditing(true)
             }}
           >
-            <Icon name="person" className="mr-1.5 size-4" />
-            Profile
+            <Icon name="person" className="size-4 sm:mr-1.5" />
+            <span className="max-sm:sr-only">Profile</span>
           </Button>
           <Button look="onDark" className="px-3" aria-label="Log out" title="Log out" onClick={onLogOut}>
             <Icon name="out" />
