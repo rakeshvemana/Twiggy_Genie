@@ -93,17 +93,21 @@ export function GroupPage({ baseUrl, groupId }: GroupPageProps) {
   const state = info?.state
 
   return (
-    <div className="min-h-dvh bg-gradient-to-b from-orange-50 via-white to-white text-stone-800">
-      <main className="mx-auto max-w-3xl px-5 py-6 pb-32">
-        <Logo />
-        {info && (
-          <>
-            <h1 className="mt-6 text-2xl font-bold text-stone-900">Group order from {info.restaurant_name}</h1>
-            <p className="mt-1 text-stone-600">
-              {info.cuisine}, {info.city}. The host reviews and pays for everything.
-            </p>
-          </>
-        )}
+    <div className="min-h-dvh bg-page text-stone-800">
+      <header className="bg-leaf-900 px-5 pt-6 pb-8 text-white">
+        <div className="mx-auto max-w-3xl">
+          <Logo />
+          {info && (
+            <>
+              <h1 className="mt-6 text-3xl font-extrabold tracking-tight sm:text-4xl">Group order from {info.restaurant_name}</h1>
+              <p className="mt-2 text-leaf-100">
+                {info.cuisine}, {info.city}. The host reviews and pays for everything.
+              </p>
+            </>
+          )}
+        </div>
+      </header>
+      <main className="mx-auto max-w-3xl px-5 pb-32">
         {!info && !error && <p className="mt-6 text-stone-600">Opening the group order…</p>}
         <div className="mt-5 space-y-5">
           {error && <ErrorNote>{error}</ErrorNote>}
@@ -155,7 +159,7 @@ export function GroupPage({ baseUrl, groupId }: GroupPageProps) {
       {view && (
         <p
           role="status"
-          className="fixed inset-x-0 bottom-0 border-t border-stone-200 bg-white px-5 py-4 text-center font-semibold text-stone-900"
+          className="fixed inset-x-0 bottom-0 bg-leaf-900 px-5 py-4 text-center font-semibold text-white"
         >
           {view.items.length === 0
             ? `Hi ${view.name}, add what you would like.`
@@ -187,7 +191,7 @@ function JoinForm({ join }: { join: (name: string, diet: Diet, allergens: Allerg
 
   return (
     <form
-      className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+      className="space-y-4 rounded-3xl bg-white p-5 shadow-sm"
       onSubmit={(event) => {
         void submit(event)
       }}

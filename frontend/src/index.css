@@ -1,17 +1,78 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/figtree/wght.css';
+@import '@fontsource-variable/bricolage-grotesque/wght.css';
+
+/* Banana leaf green, with turmeric for the one thing to press. */
+@theme {
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-leaf-50: #eef7f0;
+  --color-leaf-100: #d9eede;
+  --color-leaf-200: #b5dcc1;
+  --color-leaf-300: #84c39b;
+  --color-leaf-600: #1b8354;
+  --color-leaf-700: #17693f;
+  --color-leaf-800: #125233;
+  --color-leaf-900: #0b3b2a;
+  --color-leaf-950: #072a1e;
+  --color-turmeric-100: #fff0cc;
+  --color-turmeric-300: #ffd166;
+  --color-turmeric-400: #ffb81c;
+  --color-turmeric-500: #f5a800;
+  --color-page: #f5f8f4;
+
+  --animate-rise: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-strip: strip 70s linear infinite;
+  --animate-dot: dot 1.2s ease-in-out infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+  @keyframes strip {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes dot {
+    0%,
+    60%,
+    100% {
+      transform: none;
+      opacity: 0.4;
+    }
+    30% {
+      transform: translateY(-4px);
+      opacity: 1;
+    }
+  }
+}
 
 @layer base {
   html {
-    font-family:
-      ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+  dialog[open] {
+    animation: rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
     *,
     ::before,
     ::after {
-      animation-duration: 0.01ms !important;
+      animation: none !important;
       transition-duration: 0.01ms !important;
     }
   }

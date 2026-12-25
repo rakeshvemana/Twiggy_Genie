@@ -33,10 +33,10 @@ export function PreviewCard({ pending, disabled, guestName, onApprove, onDismiss
   return (
     <section
       aria-label="Order preview"
-      className="rounded-2xl bg-white p-4 shadow-md ring-2 ring-orange-700 sm:p-5"
+      className="animate-rise overflow-hidden rounded-3xl bg-white p-4 shadow-lg ring-1 ring-stone-200 sm:p-5"
     >
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-semibold text-stone-900">{preview.restaurant_name}</h3>
+        <h3 className="font-display text-lg font-bold text-stone-900">{preview.restaurant_name}</h3>
         {steps.length > 1 && (
           <span className="shrink-0 text-xs font-medium text-stone-500">
             Step {steps.indexOf(step) + 1} of {steps.length}
@@ -46,7 +46,7 @@ export function PreviewCard({ pending, disabled, guestName, onApprove, onDismiss
       <ul className="mt-3 space-y-2 text-sm text-stone-700">
         {preview.items.map((item) => (
           <li key={`${item.guest ?? 0} ${item.dish_id}`} className="flex items-center gap-3">
-            <DishPhoto name={item.name} className="size-14 rounded-xl" />
+            <DishPhoto name={item.name} className="size-16 rounded-2xl" />
             <span className="min-w-0 flex-1">
               {item.quantity} × {item.name}
               {item.guest && <span className="text-stone-500"> for {guestName?.(item.guest) ?? `friend ${item.guest}`}</span>}
@@ -55,7 +55,7 @@ export function PreviewCard({ pending, disabled, guestName, onApprove, onDismiss
           </li>
         ))}
       </ul>
-      <p className="mt-3 flex justify-between border-t border-stone-200 pt-3 font-semibold text-stone-900">
+      <p className="mt-3 flex justify-between border-t-2 border-dashed border-stone-200 pt-3 text-lg font-bold text-stone-900">
         <span>Total</span>
         <span className="tabular-nums">{rupees(preview.total)}</span>
       </p>
@@ -65,6 +65,9 @@ export function PreviewCard({ pending, disabled, guestName, onApprove, onDismiss
       <p className="mt-4 text-sm font-medium text-stone-900">{ask}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
+          look="call"
+          big
+          className="flex-1 whitespace-nowrap"
           disabled={disabled}
           onClick={() => {
             onApprove(step)
@@ -72,7 +75,7 @@ export function PreviewCard({ pending, disabled, guestName, onApprove, onDismiss
         >
           {button}
         </Button>
-        <Button look="secondary" disabled={disabled} onClick={onDismiss}>
+        <Button look="secondary" big disabled={disabled} onClick={onDismiss}>
           Not now
         </Button>
       </div>

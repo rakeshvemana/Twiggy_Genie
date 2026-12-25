@@ -72,6 +72,8 @@ export function Checkout({ shop, disabled, guestName, onPlaced }: CheckoutProps)
         />
       ) : (
         <Button
+          look="call"
+          big
           className="w-full"
           disabled={disabled || working}
           onClick={() => {

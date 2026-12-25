@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { clockTime, rupees } from '../lib/format'
 import { errorText, type Shop } from '../services/shop'
-import { STATUS_TEXT, type Order, type OrderStatus } from '../types/shop'
+import { STATUS_TEXT, type Order } from '../types/shop'
 import { DishPhoto } from './DishPhoto'
+import { OrderProgress } from './OrderProgress'
 import { Button, ErrorNote } from './ui'
-
-const STAGES: OrderStatus[] = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']
 
 interface OrderCardProps {
   shop: Shop
@@ -18,7 +17,6 @@ export function OrderCard({ shop, order, onChange }: OrderCardProps) {
   const [error, setError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState(false)
 
-  const stage = STAGES.indexOf(order.status)
   const cancelled = order.status === 'CANCELLED'
 
   async function cancel(): Promise<void> {
@@ -34,9 +32,9 @@ export function OrderCard({ shop, order, onChange }: OrderCardProps) {
   }
 
   return (
-    <article className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm" data-testid="order">
+    <article className="animate-rise rounded-3xl bg-white p-4 shadow-sm ring-1 ring-stone-200" data-testid="order">
       <div className="flex gap-3">
-        {order.items[0] && <DishPhoto name={order.items[0].name} className="size-14 rounded-xl" />}
+        {order.items[0] && <DishPhoto name={order.items[0].name} className="size-16 rounded-2xl" />}
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
             <h3 className="font-semibold text-stone-900">{order.restaurant_name}</h3>
@@ -47,17 +45,8 @@ export function OrderCard({ shop, order, onChange }: OrderCardProps) {
           </p>
         </div>
       </div>
-      {!cancelled && (
-        <div className="mt-3 grid grid-cols-5 gap-1" aria-hidden="true">
-          {STAGES.map((status, index) => (
-            <span
-              key={status}
-              className={`h-1.5 rounded-full ${index <= stage ? 'bg-emerald-600' : 'bg-stone-200'}`}
-            />
-          ))}
-        </div>
-      )}
-      <div className="mt-2 flex min-h-10 flex-wrap items-center justify-between gap-2 text-sm">
+      {!cancelled && <OrderProgress status={order.status} />}
+      <div className="mt-3 flex min-h-10 flex-wrap items-center justify-between gap-2 text-sm">
         <p aria-live="polite">
           <strong className="font-semibold text-stone-900">{STATUS_TEXT[order.status]}</strong>
           {!cancelled && order.status !== 'DELIVERED' && (

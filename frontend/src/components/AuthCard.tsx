@@ -1,16 +1,19 @@
 import { useState } from 'react'
-import { errorText, logIn, signUp, tryDemo } from '../services/shop'
+import { errorText, logIn, signUp } from '../services/shop'
 import { NEW_PROFILE } from '../types/shop'
 import { ProfileFields } from './ProfileFields'
 import { Button, ErrorNote, Field, WakingNote, inputClass } from './ui'
 
+export type AuthMode = 'signup' | 'login'
+
 interface AuthCardProps {
   baseUrl: string
+  mode: AuthMode
+  onMode: (mode: AuthMode) => void
   onSignedIn: (token: string) => void
 }
 
-export function AuthCard({ baseUrl, onSignedIn }: AuthCardProps) {
-  const [mode, setMode] = useState<'signup' | 'login'>('signup')
+export function AuthCard({ baseUrl, mode, onMode, onSignedIn }: AuthCardProps) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [profile, setProfile] = useState(NEW_PROFILE)
@@ -30,27 +33,13 @@ export function AuthCard({ baseUrl, onSignedIn }: AuthCardProps) {
   }
 
   return (
-    <section aria-labelledby="auth-heading" className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-      <div className="mb-6 rounded-xl bg-orange-50 p-4">
-        <Button
-          className="w-full"
-          disabled={working}
-          onClick={() => {
-            void open(() => tryDemo(baseUrl))
-          }}
-        >
-          Try it without an account
-        </Button>
-        <p className="mt-2 text-sm text-stone-700">
-          Opens a demo in Bengaluru: vegetarian, allergic to peanuts, budget ₹500. You can change all of it.
-        </p>
-      </div>
+    <section aria-labelledby="auth-heading" className="rounded-3xl bg-white p-6 text-stone-800 shadow-xl sm:p-8">
       {working && (
         <div className="mb-6">
           <WakingNote />
         </div>
       )}
-      <h2 id="auth-heading" className="text-xl font-semibold text-stone-900">
+      <h2 id="auth-heading" className="text-2xl font-bold text-stone-900">
         {isNew ? 'Create your account' : 'Log in'}
       </h2>
       <form
@@ -96,9 +85,9 @@ export function AuthCard({ baseUrl, onSignedIn }: AuthCardProps) {
         {isNew ? 'Already have an account?' : 'New here?'}{' '}
         <button
           type="button"
-          className="font-semibold text-orange-800 underline underline-offset-2"
+          className="font-semibold text-leaf-800 underline underline-offset-2"
           onClick={() => {
-            setMode(isNew ? 'login' : 'signup')
+            onMode(isNew ? 'login' : 'signup')
             setError(null)
           }}
         >
