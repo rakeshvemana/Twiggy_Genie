@@ -536,7 +536,8 @@ API URL needs only an env var and a rebuild, not a source change.
 - **In the product:** Gemini runs the Genie chat: it understands the request and picks the tools. It never
   decides diet, allergens, prices, budget or approval, which are backend code. The MCP server uses no
   model at all.
-- **To build it:** Claude Code (Claude Opus 5.6) wrote most of the code, tests and documents from the database on,
+- **To build it, first part:** ChatGPT helped with the work before the database (the first commits of 23 Dec).
+- **To build it, from the database on:** Claude Code (Claude Opus 5.6) wrote most of the code, tests and documents,
   to save time in a short contest. Its commits carry a `Co-Authored-By: Claude` line. The project owner
   chose the architecture and the safety rules, approved the work in stages, and approved each merge and
   the deployment.
@@ -549,7 +550,8 @@ What Claude Code wrote, by date. Each pull request says what was checked.
 | 23 Dec | Database, ingestion, accounts, search, cart, guardrails, previews, orders | [#1](https://github.com/rakeshvemana/Twiggy_Genie/pull/1), [#2](https://github.com/rakeshvemana/Twiggy_Genie/pull/2) |
 | 23 Dec | MCP server, Genie agent, web app, fixes after trying real Gemini | [#3](https://github.com/rakeshvemana/Twiggy_Genie/pull/3) to [#6](https://github.com/rakeshvemana/Twiggy_Genie/pull/6) |
 | 24 Dec | Sign in with Twiggy for assistants, stricter diet words, group orders, demo, weather, limit and wake-up fixes | [#7](https://github.com/rakeshvemana/Twiggy_Genie/pull/7) to [#13](https://github.com/rakeshvemana/Twiggy_Genie/pull/13) |
-| 25 Dec | Food photos, new design, this log | [#14](https://github.com/rakeshvemana/Twiggy_Genie/pull/14), [#15](https://github.com/rakeshvemana/Twiggy_Genie/pull/15) |
+| 25 Dec | Food photos, new design, this log, the Connect your AI page | [#14](https://github.com/rakeshvemana/Twiggy_Genie/pull/14) to [#17](https://github.com/rakeshvemana/Twiggy_Genie/pull/17) |
+| 26 Dec | Clearer diet label, faster demo deliveries, this log | [#18](https://github.com/rakeshvemana/Twiggy_Genie/pull/18), [#19](https://github.com/rakeshvemana/Twiggy_Genie/pull/19) |
 
 ## Dataset and licensing
 
