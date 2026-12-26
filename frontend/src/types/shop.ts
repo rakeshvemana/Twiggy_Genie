@@ -1,6 +1,6 @@
 /** Shapes of the shopping, order and chat API (see backend/app/schemas/). */
 
-export const DIETS = { nonveg: 'Everything', eggetarian: 'Vegetarian and egg', veg: 'Vegetarian', jain: 'Jain' }
+export const DIETS = { nonveg: 'Non-veg (everything)', eggetarian: 'Vegetarian and egg', veg: 'Vegetarian', jain: 'Jain' }
 export const ALLERGENS = {
   dairy: 'Dairy',
   egg: 'Egg',
@@ -120,6 +120,8 @@ export interface Order {
   placed_at: string
   estimated_delivery_at: string
   can_cancel: boolean
+  /** Says that the delivery demo runs faster than real life. */
+  note?: string | null
 }
 
 /** Separate decisions of the user. One never implies another. */

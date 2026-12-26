@@ -63,12 +63,27 @@ def eta_minutes(prep_minutes: Iterable[int], distance: float, speed_kmh: float) 
 def order_timeline(
     placed_at: datetime, prep_minutes: int, eta: int, speed: float
 ) -> list[tuple[OrderStatus, datetime]]:
-    """When an uncancelled order reaches each status. `speed` compresses time for demos."""
-    minutes = {
+    """When an uncancelled order reaches each status.
+
+    `speed` shortens cooking and travel for demos. The time before the kitchen starts is never
+    shortened, because that is how long the user can still cancel.
+    """
+
+    def shortened(minutes: int) -> float:
+        return PREPARING_AFTER_MINUTES + (minutes - PREPARING_AFTER_MINUTES) / speed
+
+    minutes: dict[OrderStatus, float] = {
         OrderStatus.PLACED: 0,
         OrderStatus.ACCEPTED: ACCEPTED_AFTER_MINUTES,
         OrderStatus.PREPARING: PREPARING_AFTER_MINUTES,
-        OrderStatus.OUT_FOR_DELIVERY: prep_minutes,
-        OrderStatus.DELIVERED: eta,
+        OrderStatus.OUT_FOR_DELIVERY: shortened(prep_minutes),
+        OrderStatus.DELIVERED: shortened(eta),
     }
-    return [(status, placed_at + timedelta(minutes=m / speed)) for status, m in minutes.items()]
+    return [(status, placed_at + timedelta(minutes=m)) for status, m in minutes.items()]
+
+
+def demo_note(speed: float) -> str | None:
+    """Tells the user when the simulator does not run in real time."""
+    if speed == 1:
+        return None
+    return f"Demo: cooking and delivery run {speed:g} times faster than in real life."

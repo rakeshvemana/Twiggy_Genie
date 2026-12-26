@@ -193,6 +193,7 @@ class OrderResponse(BaseModel):
     placed_at: datetime
     estimated_delivery_at: datetime
     can_cancel: bool
+    note: str | None = Field(default=None, description="Set when the delivery demo runs faster")
     history: list[StatusEvent]
 
 

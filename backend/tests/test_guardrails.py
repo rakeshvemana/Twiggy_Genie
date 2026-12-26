@@ -114,4 +114,5 @@ def test_timeline_is_ordered_and_can_be_compressed() -> None:
     start = datetime(2026, 1, 1, tzinfo=UTC)
     times = [at for _, at in order_timeline(start, prep_minutes=10, eta=10, speed=60)]
     assert times == sorted(times)
-    assert times[-1] - start == timedelta(seconds=10)
+    # Three real minutes to cancel, then the other seven minutes 60 times faster.
+    assert times[-1] - start == timedelta(minutes=3, seconds=7)

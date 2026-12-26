@@ -65,6 +65,9 @@ export function OrderCard({ shop, order, onChange }: OrderCardProps) {
           </Button>
         )}
       </div>
+      {order.note && !cancelled && order.status !== 'DELIVERED' && (
+        <p className="mt-1 text-xs text-stone-500">{order.note}</p>
+      )}
       {error && <ErrorNote>{error}</ErrorNote>}
     </article>
   )

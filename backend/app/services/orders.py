@@ -40,7 +40,13 @@ from app.schemas.commerce import (
 )
 from app.services.carts import Quote, quote_cart
 from app.services.context import ServiceContext
-from app.services.delivery import CANCELLABLE, delivery_address, delivery_point, order_timeline
+from app.services.delivery import (
+    CANCELLABLE,
+    delivery_address,
+    delivery_point,
+    demo_note,
+    order_timeline,
+)
 from app.services.queries import invalidate_previews, load_profile, lock_active_cart
 
 
@@ -418,6 +424,7 @@ class OrderService:
             placed_at=order.placed_at,
             estimated_delivery_at=self._timeline(order)[-1][1],
             can_cancel=order.status in CANCELLABLE,
+            note=demo_note(self._context.settings.simulator_speed),
             history=[
                 StatusEvent(status=OrderStatus(event.status), at=event.occurred_at)
                 for event in events

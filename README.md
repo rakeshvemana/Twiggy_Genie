@@ -254,7 +254,7 @@ files (project root, then `backend/`). Template: [.env.example](.env.example).
 | `AVAILABILITY_MODE` | dataset | used | `dataset` or `schedule` |
 | `CONFIRMATION_TTL_SECONDS` | 300 | used | 30 to 3600 |
 | `HIGH_VALUE_ORDER_THRESHOLD` | 2000 | used | INR |
-| `SIMULATOR_SPEED` | 1 | used | 60 makes a 30-minute order take 30 seconds, for demos |
+| `SIMULATOR_SPEED` | 1 | used | for demos: 5 makes cooking and travel 5 times faster, so a 20-minute order arrives in about 6 minutes. The 3 minutes to cancel never shrink, and every order says that it runs faster |
 | `POSTGRES_*` | twiggy | Compose only | ignored by the app |
 | `VITE_API_BASE_URL` (frontend) | http://localhost:8000 | used | **public**: baked into the JS bundle; never put secrets in `VITE_*` |
 
@@ -314,7 +314,7 @@ carries `X-Request-ID`.
    the weather in the user's city, which the browser asks [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
    Only the city centre is sent, and without an answer the suggestions follow the time alone.
 4. Try "something spicy under 300 that arrives in 30 minutes", then "make it two", then "yes". Set
-   `SIMULATOR_SPEED=60` to watch a delivery in under a minute.
+   `SIMULATOR_SPEED=60` to watch a delivery in under four minutes.
 
 Genie shows each tool call as it works. It asks one question when a request is too vague, and always
 shows the exact order first. An order is placed only when you press the button or reply with a plain
