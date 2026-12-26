@@ -255,8 +255,13 @@ async def test_a_demo_can_run_faster(migrated_database: str) -> None:
     async with open_shop(migrated_database, simulator_speed=60) as shop:
         user = await shop.user()
         order = await place(user)
-        shop.clock.advance(seconds=20)
-        assert (await user.ok("GET", f"/orders/{order['order_id']}"))["status"] == "DELIVERED"
+        assert "60 times faster" in order["note"]
+        path = f"/orders/{order['order_id']}"
+        # The user keeps the full time to cancel. Only cooking and travel are faster.
+        shop.clock.advance(seconds=179)
+        assert (await user.ok("GET", path))["can_cancel"] is True
+        shop.clock.advance(seconds=21)
+        assert (await user.ok("GET", path))["status"] == "DELIVERED"
 
 
 async def test_cancelling_stops_the_order_until_the_kitchen_starts(shop: Shop) -> None:

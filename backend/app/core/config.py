@@ -117,7 +117,7 @@ class Settings(BaseSettings):
     availability_mode: Literal["dataset", "schedule"] = "dataset"
     confirmation_ttl_seconds: int = Field(default=300, ge=30, le=3600)
     high_value_order_threshold: int = Field(default=2000, gt=0)
-    # 1 = real time. Raise it for demos so an order is delivered in seconds.
+    # 1 = real time. Higher makes cooking and travel faster for demos, not the time to cancel.
     simulator_speed: float = Field(default=1.0, gt=0, le=1000)
 
     # ------------------------------------------------------------------ validators

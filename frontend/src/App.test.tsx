@@ -26,6 +26,7 @@ const ORDER: Order = {
   placed_at: '2026-12-23T10:00:00Z',
   estimated_delivery_at: '2026-12-23T10:20:00Z',
   can_cancel: true,
+  note: 'Demo: cooking and delivery run 5 times faster than in real life.',
 }
 const waitingFor = (step: Step): Pending => ({
   preview: {
@@ -136,6 +137,7 @@ describe('App', () => {
     render(<App />)
     await user.type(screen.getByLabelText(/^Email/), 'a@b.co')
     await user.type(screen.getByLabelText(/^Password/), 'longpassword')
+    expect(screen.getByLabelText('I eat')).toHaveDisplayValue('Non-veg (everything)')
     await user.selectOptions(screen.getByLabelText('I eat'), 'Jain')
     await user.click(screen.getByLabelText('Peanut'))
     await user.type(screen.getByLabelText(/^Usual budget/), '400')
@@ -180,6 +182,7 @@ describe('App', () => {
     const log = screen.getByRole('log')
     expect(await within(log).findByText('Your order is placed.')).toBeInTheDocument()
     expect(await within(log).findByText('Order placed')).toBeInTheDocument()
+    expect(within(log).getByText(/run 5 times faster than in real life/)).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Order preview' })).not.toBeInTheDocument()
     const approve = (kind: Step) => ({ type: 'approve', preview_id: 'p1', kind })
     expect(backend.actions()).toEqual([
