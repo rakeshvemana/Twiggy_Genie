@@ -202,6 +202,16 @@ async def test_a_typed_yes_places_the_shown_order(chat: Chat, yes: str) -> None:
     assert len(await chat.orders()) == 1
 
 
+@pytest.mark.parametrize(("speed", "said"), [(1, False), (5, True)])
+async def test_genie_says_when_a_delivery_runs_faster(
+    migrated_database: str, speed: int, said: bool
+) -> None:
+    async with open_chat(migrated_database, simulator_speed=speed) as chat:
+        await chat.order()
+        placed = (await chat.say("yes")).text
+    assert ("run 5 times faster than in real life" in placed) is said
+
+
 def test_only_a_plain_yes_counts() -> None:
     for text in ("yes but make it two", "no", "yes?no", "is it spicy", "ok what is the price", ""):
         assert not is_yes(text)
