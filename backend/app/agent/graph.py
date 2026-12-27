@@ -53,9 +53,16 @@ RETRIES = len(OVERLOAD_WAITS)
 LONGEST_WAIT_SECONDS = 60.0
 CART_TOOLS = frozenset({"add_to_cart", "update_cart_item", "remove_from_cart", "set_order_budget"})
 _INDIA = ZoneInfo("Asia/Kolkata")
+_NAMES_AN_ADDRESS = re.compile(
+    r"\b(?:deliver|send|bring)\b.{0,60}?\bto\b|\baddress\b", re.IGNORECASE | re.DOTALL
+)
 _RETRY_AFTER = re.compile(r"retry in (\d+(?:\.\d+)?)s", re.IGNORECASE)
 
 SHOW_PREVIEW = "Here is your order. Shall I place it?"
+SHOW_PREVIEW_AND_ADDRESS = (
+    "Here is your order. It goes to the address in your profile: {address}. I cannot change that "
+    "in the chat. Shall I place it?"
+)
 SHOW_NEW_PREVIEW = "The earlier preview is no longer valid, so here is the order as it stands now."
 DISMISSED = "No problem, nothing was ordered. Your cart is still here if you want to change it."
 CART_CONFLICT = "different_restaurant"
@@ -149,8 +156,9 @@ async def over_budget(state: State, runtime: Genie) -> Command[Literal["approval
     arguments = with_limits("preview_order", {}, stated_limits(state["messages"]))
     outcome = await tools.call("preview_order", arguments)
     if outcome.ok:
-        message = _say(runtime, SHOW_PREVIEW)
-        update = {"messages": [message], "pending": _pending(outcome)}
+        pending = _pending(outcome)
+        message = _say(runtime, _show_preview(state["messages"], pending))
+        update = {"messages": [message], "pending": pending}
         return Command(goto="approval", update=update)
     if outcome.error_code != "over_budget":
         return Command(goto=END)
@@ -198,8 +206,8 @@ async def act(state: State, runtime: Genie) -> dict[str, Any]:
                 status="success" if outcome.ok else "error",
             )
         )
-    if previewed:
-        replies.append(_say(runtime, SHOW_PREVIEW))
+    if previewed and pending:
+        replies.append(_say(runtime, _show_preview(state["messages"], pending)))
     return {"messages": replies, "pending": pending}
 
 
@@ -355,6 +363,14 @@ async def _use(
 def _pending(outcome: ToolOutcome) -> Pending:
     preview = dict(outcome.data)
     return Pending(confirmation_id=preview.pop("confirmation_id"), preview=preview)
+
+
+def _show_preview(messages: list[AnyMessage], pending: Pending) -> str:
+    """If the user wrote where to deliver, say where the order really goes."""
+    said = next((m.text for m in reversed(messages) if isinstance(m, HumanMessage)), "")
+    if not _NAMES_AN_ADDRESS.search(said):
+        return SHOW_PREVIEW
+    return SHOW_PREVIEW_AND_ADDRESS.format(address=pending["preview"]["delivery_address"])
 
 
 def _say(runtime: Genie, text: str) -> AIMessage:
