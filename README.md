@@ -552,6 +552,7 @@ What Claude Code wrote, by date. Each pull request says what was checked.
 | 24 Dec | Sign in with Twiggy for assistants, stricter diet words, group orders, demo, weather, limit and wake-up fixes | [#7](https://github.com/rakeshvemana/Twiggy_Genie/pull/7) to [#13](https://github.com/rakeshvemana/Twiggy_Genie/pull/13) |
 | 25 Dec | Food photos, new design, this log, the Connect your AI page | [#14](https://github.com/rakeshvemana/Twiggy_Genie/pull/14) to [#17](https://github.com/rakeshvemana/Twiggy_Genie/pull/17) |
 | 26 Dec | Clearer diet label, faster demo deliveries, this log | [#18](https://github.com/rakeshvemana/Twiggy_Genie/pull/18), [#19](https://github.com/rakeshvemana/Twiggy_Genie/pull/19) |
+| 27 Dec | Genie says when a delivery runs faster than real life | [#20](https://github.com/rakeshvemana/Twiggy_Genie/pull/20) |
 
 ## Dataset and licensing
 

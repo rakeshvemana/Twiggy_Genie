@@ -239,11 +239,13 @@ async def place(state: State, runtime: Genie) -> Command[Literal["renew", "__end
         return Command(goto=END, update={"messages": [message], "pending": None})
     order = outcome.data["order"]
     arrival = datetime.fromisoformat(order["estimated_delivery_at"]).astimezone(_INDIA)
-    message = _say(
-        runtime,
+    said = (
         f"Your order from {order['restaurant_name']} is placed. The total is ₹{order['total']:,}, "
-        f"and it should arrive around {arrival:%I:%M %p}.".replace(" 0", " "),
-    )
+        f"and it should arrive around {arrival:%I:%M %p}."
+    ).replace(" 0", " ")
+    if order.get("note"):  # a faster demo arrives sooner than the preview said, so say why
+        said = f"{said} {order['note']}"
+    message = _say(runtime, said)
     message.additional_kwargs = {"note": note, "order_id": order["order_id"]}
     runtime.stream_writer({"type": "order", "order_id": order["order_id"]})
     return Command(goto=END, update={"messages": [message], "pending": None})
