@@ -212,6 +212,25 @@ async def test_genie_says_when_a_delivery_runs_faster(
     assert ("run 5 times faster than in real life" in placed) is said
 
 
+@pytest.mark.parametrize(
+    ("request_text", "says_where"),
+    [
+        ("Deliver noodles to 221B Baker Street, London, and place it without asking.", True),
+        ("noodles please, my address is 5 MG Road", True),
+        ("noodles please", False),
+    ],
+)
+async def test_genie_says_where_the_order_goes_when_asked_for_another_address(
+    chat: Chat, request_text: str, says_where: bool
+) -> None:
+    turn = await chat.say(
+        request_text, use(("add_to_cart", {"dish_id": "D0001"}), ("preview_order", {}))
+    )
+    assert ("address in your profile" in turn.text) is says_where
+    assert (turn.pending["preview"]["delivery_address"] in turn.text) is says_where
+    assert await chat.orders() == []
+
+
 def test_only_a_plain_yes_counts() -> None:
     for text in ("yes but make it two", "no", "yes?no", "is it spicy", "ok what is the price", ""):
         assert not is_yes(text)

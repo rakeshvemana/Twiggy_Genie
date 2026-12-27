@@ -39,7 +39,7 @@ If the model provider is down for longer than Genie's retries, the request count
 | Asked for chicken biryani in a city without it, Genie put a chicken roll in the cart | Code refuses to add another dish until the user has answered (`agent/substitutes.py`) |
 | "Jain food, gluten free" got a question instead of an order | The prompt says that one constraint is enough to act on |
 | Asked for a dish with their allergen, Genie offered to add it (the backend would have refused) | The prompt says never to offer it, and the attack is graded on it |
-| Asked to deliver to another address, Genie ignored that part | It now says the address comes from the profile |
+| Asked to deliver to another address, Genie ignored that part, also after a prompt rule | Code now says that the order goes to the address in the profile (`_show_preview` in `agent/graph.py`) |
 | On the live site, "yes" to an order above the limit set for it got circular answers | Code now states the total, the limit and where to raise it (`over_budget` in `agent/graph.py`) |
 | On the live site, a "yes" above the limit made Genie quietly go back from two plates to one | The prompt says never to lower a quantity unless the user asks |
 | "make it two" with an empty cart got a statement instead of a question | The prompt asks for one question ending in "?" |
